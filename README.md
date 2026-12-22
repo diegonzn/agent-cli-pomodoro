@@ -106,7 +106,7 @@ The timer stores its state under `~/.local/share/pomodoro/` and can continue whi
 
 ## 📜 Author and license
 
-Copyright © 2026 **Diego Nunez Necochea (diegon)**.
+Copyright © 2026 **[Diego Nunez Necochea](https://diegonu.com) (diegon)**.
 
 Licensed under the [GNU General Public License, version 3](LICENSE). See [COPYRIGHT](COPYRIGHT) for the project copyright notice. You may use, modify, and distribute the software under the terms of the GPLv3.
 
