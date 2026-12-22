@@ -1,0 +1,93 @@
+# 🍅 Agent CLI Pomodoro
+
+A shared Pomodoro timer and unified statusline for AI coding CLIs, including Claude Code, Codex, and Antigravity CLI (agy). One clock follows you between terminal sessions while your agents continue their work. Keep track of your focus intervals, active model, reasoning effort, context usage, and conversation compactions.
+
+```text
+🌿 main  ✨ 6.3-Astra  🧠 high  📊 ██░░░░░░░░ 12%  🗜 0  🍅 32:15 · 2/4
+```
+
+## ✨ Features
+
+- 🍅 Extended mode: 50 minutes of focus and 10 minutes of rest.
+- ⏱️ Classic mode: 25 minutes of focus and 5 minutes of rest.
+- ☕ A 30-minute break after every four completed focus intervals.
+- 🤖 One persistent timer across all integrated CLI sessions on the same Mac.
+- 📊 Context usage, compaction count, active model, reasoning effort, and Git branch in the statusline.
+- 🔔 Native macOS notifications and an audible alarm at the end of focus and rest.
+- 🖥️ A centered alarm panel with a live countdown and intuitive controls.
+
+<img src="tomato-alarm.png" alt="Exploding tomato alarm icon" width="112">
+
+## 🧰 Requirements
+
+- macOS Ventura or later.
+- Python 3.11 or later.
+- Swift and Xcode Command Line Tools to build the native notification application.
+- Claude Code, Codex, and Antigravity CLI integrations are optional. Install the CLI or CLIs you want to use.
+
+## 🚀 Installation
+
+Clone the repository and run the installer:
+
+```bash
+git clone https://github.com/diegonzn/agent-cli-pomodoro.git
+cd agent-cli-pomodoro
+python3 install-pomodoro.py
+```
+
+The installer builds the native notification application, installs the shared timer, configures detected CLIs, and registers a macOS background agent. Existing settings are backed up before changes. For a custom Codex configuration directory, use the `CODEX_HOME` environment variable or pass `--codex-home /path/to/config-directory` (repeatable).
+
+Ensure `~/.local/bin` is on your shell's `PATH`:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Open new CLI sessions to load the updated statusline. In Codex, use `/statusline` to select Context footer if necessary. Allow notifications for Pomodoro in System Settings when prompted.
+
+## 🍅 Usage
+
+Open a terminal and run:
+
+```bash
+pomodoro
+```
+
+Select Start Pomodoro to begin. The focus timer automatically starts the appropriate break when it reaches zero. When the break finishes, the alarm panel lets you start the next Pomodoro when you're ready.
+
+| Command | Action |
+| --- | --- |
+| `pomodoro menu` | Open the interactive controls |
+| `pomodoro start` | Start a focus session or resume a paused interval |
+| `pomodoro pause` | Pause the current interval |
+| `pomodoro resume` | Resume the current interval |
+| `pomodoro classic` | Select 25/5 mode |
+| `pomodoro extended` | Select 50/10 mode |
+| `pomodoro silence` | Silence the current alarm |
+| `pomodoro sound` | Test the alarm, notification and panel |
+| `pomodoro status` | Read the shared timer status |
+| `pomodoro reset` | Reset the timer and cycle count |
+
+A mode change during an active interval takes effect with the next Pomodoro.
+
+## 📁 Source files
+
+| File | Purpose |
+| --- | --- |
+| `pomodoro.py` | Shared timer, commands, menu, and alarm |
+| `PomodoroNotifier.swift` | Native notification application and alarm panel |
+| `tomato-alarm.png` | Source illustration |
+| `tomato-alarm.icns` | macOS application icon |
+| `statusline-command.sh` | Claude Code and agy statusline adapter |
+| `context-footer.py` | Codex MCP statusline provider |
+| `install-pomodoro.py` | macOS installer |
+
+The timer stores its state under `~/.local/share/pomodoro/` and can continue while the CLI sessions are closed.
+
+## 📜 Author and license
+
+Copyright © 2026 **Diego Nunez Necochea (diegon)**.
+
+Licensed under the [GNU General Public License, version 3](LICENSE). See [COPYRIGHT](COPYRIGHT) for the project copyright notice. You may use, modify, and distribute the software under the terms of the GPLv3.
+
+The background agent and native macOS notification application have distinct, stable identifiers in the repository's GitHub namespace: `io.github.diegonzn.agent-cli-pomodoro.timer` and `io.github.diegonzn.agent-cli-pomodoro.notifier`.

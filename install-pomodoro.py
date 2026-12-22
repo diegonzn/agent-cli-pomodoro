@@ -1,0 +1,280 @@
+# Copyright (C) 2026 Diego Nunez Necochea (diegon)
+# SPDX-License-Identifier: GPL-3.0-only
+"""Install the shared timer and configure available CLI statuslines on macOS."""
+import argparse
+import json
+import hashlib
+import os
+from pathlib import Path
+import plistlib
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+
+SOURCE = Path(__file__).resolve().parent
+PYTHON = str(Path(sys.executable).resolve())
+LABEL = "io.github.diegonzn.agent-cli-pomodoro.timer"
+NOTIFIER_ID = "io.github.diegonzn.agent-cli-pomodoro.notifier"
+SERVER = "agent-cli-pomodoro"
+
+
+def write(target, content, mode=None):
+    """Back up the original once and replace it atomically."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():
+        if target.read_bytes() == content:
+            return
+        backup = target.with_name(target.name + ".bak-pomodoro")
+        if not backup.exists():
+            shutil.copy2(target, backup)
+        if mode is None:
+            mode = target.stat().st_mode & 0o777
+    with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as stream:
+        stream.write(content)
+        temporary = Path(stream.name)
+    temporary.chmod(mode or 0o600)
+    temporary.replace(target)
+
+
+def install_notifier(home):
+    app = home / "Applications/Pomodoro.app"
+    source = SOURCE / "PomodoroNotifier.swift"
+    icon = SOURCE / "tomato-alarm.icns"
+    build = hashlib.sha256(source.read_bytes() + icon.read_bytes()).hexdigest()
+    if app.exists():
+        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        known_app = (info.get("CFBundleExecutable") == "PomodoroNotifier"
+                     and isinstance(info.get("PomodoroBuildHash"), str))
+        if info.get("CFBundleIdentifier") != NOTIFIER_ID and not known_app:
+            raise SystemExit(f"A different app already exists at {app}")
+        if info.get("CFBundleIdentifier") == NOTIFIER_ID and info.get("PomodoroBuildHash") == build:
+            return app
+    app.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=app.parent) as directory:
+        staging = Path(directory)
+        candidate = staging / app.name
+        contents = candidate / "Contents"
+        binaries = contents / "MacOS"
+        resources = contents / "Resources"
+        binaries.mkdir(parents=True)
+        resources.mkdir()
+        shutil.copyfile(icon, resources / icon.name)
+        (contents / "Info.plist").write_bytes(plistlib.dumps({
+            "CFBundleIdentifier": NOTIFIER_ID,
+            "CFBundleName": "Pomodoro",
+            "CFBundleDisplayName": "Pomodoro",
+            "CFBundleExecutable": "PomodoroNotifier",
+            "CFBundlePackageType": "APPL",
+            "CFBundleIconFile": icon.name,
+            "CFBundleVersion": "1",
+            "CFBundleShortVersionString": "1.0",
+            "LSUIElement": True,
+            "PomodoroBuildHash": build,
+        }))
+        subprocess.run([
+            "/usr/bin/xcrun", "swiftc", "-module-cache-path", str(staging / "module-cache"),
+            str(source), "-o", str(binaries / "PomodoroNotifier"),
+        ], check=True)
+        subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", str(candidate)], check=True)
+        subprocess.run(["/usr/bin/codesign", "--verify", str(candidate)], check=True)
+        previous = staging / "previous.app"
+        if app.exists():
+            app.rename(previous)
+        try:
+            candidate.rename(app)
+        except OSError:
+            if previous.exists():
+                previous.rename(app)
+            raise
+    return app
+
+
+def update_table(text, table, values):
+    """Change selected TOML keys, validating that unrelated settings are preserved."""
+    expected = tomllib.loads(text)
+    current = expected
+    for part in table.split("."):
+        current = current.setdefault(part, {})
+    pending = {key: value for key, value in values.items() if current.get(key) != value}
+    if not pending:
+        return text
+    current.update(values)
+    header = re.search(r"(?m)^\s*\[" + re.escape(table) + r"\][ \t]*(?:#.*)?$", text)
+    if header is None:
+        result = text.rstrip() + f"\n\n[{table}]\n" + "".join(
+            f"{key} = {toml_value(value)}\n" for key, value in pending.items())
+    else:
+        start = header.end()
+        next_header = re.search(r"(?m)^\s*\[", text[start:])
+        end = start + next_header.start() if next_header else len(text)
+        lines = text[start:end].splitlines(keepends=True)
+        for key, value in pending.items():
+            replacement = f"{key} = {toml_value(value)}\n"
+            for index, line in enumerate(lines):
+                if not re.match(r"^\s*" + re.escape(key) + r"\s*=", line):
+                    continue
+                # An existing array can span multiple lines.
+                stop = index + 1
+                while True:
+                    try:
+                        tomllib.loads("".join(lines[index:stop]))
+                        break
+                    except tomllib.TOMLDecodeError:
+                        if stop == len(lines):
+                            raise
+                        stop += 1
+                lines[index:stop] = [replacement]
+                break
+            else:
+                lines.insert(0, "\n" + replacement)
+        body = "".join(lines)
+        result = text[:start] + "\n" + body.lstrip("\n") + "\n" + text[end:]
+    if tomllib.loads(result) != expected:
+        raise ValueError(f"Could not safely update TOML table [{table}]")
+    return result
+
+
+def toml_value(value):
+    if isinstance(value, dict):
+        return "{ " + ", ".join(f"{key} = {toml_value(item)}" for key, item in value.items()) + " }"
+    return json.dumps(value, ensure_ascii=False)
+
+
+def codex_config(profile):
+    path = profile / "config.toml"
+    original = path.read_text() if path.exists() else ""
+    config = tomllib.loads(original)
+    target = profile / "statusline/context-footer.py"
+    # Preserve an earlier installation of our provider if it already points to this file.
+    previous = config.get("mcp_servers", {}).get("context-footer", {})
+    server = "context-footer" if str(target) in previous.get("args", []) else SERVER
+    updated = update_table(original, "features", {"tui_extensions_statusline": True})
+    updated = update_table(updated, f"mcp_servers.{server}", {"command": PYTHON, "args": ["-u", str(target)]})
+    updated = update_table(updated, "tui", {
+        "status_line_provider": {"server": server, "tool": "footer"},
+        "status_line_use_colors": True,
+    })
+    return path, updated, target
+
+
+def discover_codex(home, explicit):
+    profiles = set(explicit)
+    active_home = os.environ.get("CODEX_HOME")
+    if active_home:
+        profiles.add(Path(active_home).expanduser())
+    default = home / ".codex"
+    if default.exists() or shutil.which("codex"):
+        profiles.add(default)
+    # Upgrade already integrated profiles without requiring their names in the installer.
+    for path in home.glob(".codex-*/config.toml"):
+        try:
+            config = tomllib.loads(path.read_text())
+            provider = config.get("tui", {}).get("status_line_provider")
+            target = str(path.parent / "statusline/context-footer.py")
+            servers = config.get("mcp_servers", {})
+            if isinstance(provider, dict) and target in servers.get(provider.get("server"), {}).get("args", []):
+                profiles.add(path.parent)
+        except (OSError, ValueError):
+            continue
+    return sorted(profile.expanduser().resolve() for profile in profiles)
+
+
+def shell_config(path, shell_footer, cli):
+    settings = json.loads(path.read_text()) if path.exists() else {}
+    previous = settings.get("statusLine")
+    statusline = dict(previous) if isinstance(previous, dict) else {}
+    statusline.update(type="command", command=f"bash {shlex.quote(str(shell_footer))}")
+    if cli == "claude":
+        statusline["refreshInterval"] = 1
+    else:
+        statusline["enabled"] = True
+    settings["statusLine"] = statusline
+    return (json.dumps(settings, ensure_ascii=False, indent=2) + "\n").encode()
+
+
+def install(home, codex_homes=()):
+    executable = home / ".local/bin/pomodoro"
+    shell_footer = home / ".local/share/pomodoro/statusline-command.sh"
+    claude_settings = home / ".claude/settings.json"
+    agy_settings = home / ".gemini/antigravity-cli/settings.json"
+    # Validate all planned configuration changes before modifying installation files.
+    configs = [codex_config(profile) for profile in discover_codex(home, codex_homes)]
+    shell_configs = [(path, shell_config(path, shell_footer, cli))
+                     for path, cli in ((claude_settings, "claude"), (agy_settings, "agy"))
+                     if path.parent.exists() or shutil.which(cli)]
+
+    install_notifier(home)
+    timer_source = (SOURCE / "pomodoro.py").read_text()
+    timer_source = re.sub(r"^#!.*\n", f"#!{PYTHON}\n", timer_source, count=1)
+    write(executable, timer_source.encode(), 0o755)
+    write(home / ".local/share/pomodoro/tomato-alarm.icns",
+          (SOURCE / "tomato-alarm.icns").read_bytes(), 0o644)
+    write(shell_footer, (SOURCE / "statusline-command.sh").read_bytes())
+    for path, config, target in configs:
+        write(target, (SOURCE / "context-footer.py").read_bytes())
+        write(path, config.encode())
+    for path, config in shell_configs:
+        write(path, config)
+    agent = home / "Library/LaunchAgents" / f"{LABEL}.plist"
+    write(agent, plistlib.dumps({
+        "Label": LABEL,
+        "ProgramArguments": [PYTHON, str(executable), "tick"],
+        "StartInterval": 5,
+        "RunAtLoad": True,
+    }))
+    return agent
+
+
+def activate_agent(agent, home):
+    """Replace earlier agents that execute this same timer; preserve its state."""
+    domain = f"gui/{os.getuid()}"
+    service = f"{domain}/{LABEL}"
+    executable = str(home / ".local/bin/pomodoro")
+    migrated = []
+    try:
+        for path in agent.parent.glob("*.plist"):
+            if path == agent:
+                continue
+            try:
+                settings = plistlib.loads(path.read_bytes())
+                label = settings.get("Label")
+                args = settings.get("ProgramArguments", [])
+            except (OSError, ValueError, plistlib.InvalidFileException):
+                continue
+            if not label or label == LABEL or args[1:] != [executable, "tick"]:
+                continue
+            old_service = f"{domain}/{label}"
+            loaded = subprocess.run(["launchctl", "print", old_service], capture_output=True).returncode == 0
+            if loaded:
+                subprocess.run(["launchctl", "bootout", old_service], check=True)
+            backup = path.with_suffix(".plist.bak-pomodoro")
+            migrated.append((path, backup, loaded))
+            path.rename(backup)
+        if subprocess.run(["launchctl", "print", service], capture_output=True).returncode:
+            subprocess.run(["launchctl", "bootstrap", domain, str(agent)], check=True)
+    except (OSError, subprocess.CalledProcessError):
+        for path, backup, loaded in reversed(migrated):
+            if backup.exists():
+                backup.rename(path)
+            if loaded:
+                subprocess.run(["launchctl", "bootstrap", domain, str(path)], check=False)
+        raise
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--codex-home", action="append", type=Path, default=[],
+                        help="Additional Codex configuration directory (repeatable).")
+    args = parser.parse_args()
+    home = Path.home()
+    agent = install(home, args.codex_home)
+    activate_agent(agent, home)
+    print("Pomodoro installed. Run 'pomodoro' to open the menu or 'pomodoro start' to begin a focus session.")
+
+
+if __name__ == "__main__":
+    main()

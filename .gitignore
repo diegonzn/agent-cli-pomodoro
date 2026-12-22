@@ -1,0 +1,10 @@
+# Local installation handoff and generated files
+HANDOFF.md
+*.local.py
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+*.bak-pomodoro
+*.bak-statusline
+*.app/
