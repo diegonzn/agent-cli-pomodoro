@@ -3,8 +3,24 @@
 A shared Pomodoro timer and unified statusline for AI coding CLIs, including Claude Code, Codex, and Antigravity CLI (agy). One clock follows you between terminal sessions while your agents continue their work. Keep track of your focus intervals, active model, reasoning effort, context usage, and conversation compactions.
 
 ```text
-🌿 main  ✨ 6.3-Astra  🧠 high  📊 ██░░░░░░░░ 12%  🗜 0  🍅 32:15 · 2/4
+🌿 main  ✨ 6.3-Astra  🧠 high  📊 █░░░░░░░░░ 12%  🗜 0  🍅 32:15 · 2/4
 ```
+
+## 🔎 Statusline guide
+
+| Icon | Meaning |
+| --- | --- |
+| 📁 | Current working folder (Claude Code and Antigravity). |
+| 🌿 | Active Git branch, or short commit SHA when HEAD is detached. |
+| ✨ | Active model. |
+| 🧠 | Reasoning effort, when reported by the CLI. |
+| 📊 | Percentage of the context window currently used. The bar is 🟢 green below 60%, 🟡 yellow from 60%, and 🔴 red from 85%. |
+| 🗜 | Recorded conversation compactions. Availability depends on the CLI and its transcript format. |
+| 🍅 | Remaining focus time and current Pomodoro (for example, `2/4`). |
+| ☕ | Remaining break time after a completed Pomodoro. |
+| ⏸ | The shared timer is paused. |
+
+**Why compactions matter:** Compaction summarizes earlier conversation history to free context space. Important details or constraints can be lost in the process, even when context usage drops. Watching both 📊 and 🗜 helps you decide when to hand off a task or start a fresh agent session.
 
 ## 🎬 Demo
 
