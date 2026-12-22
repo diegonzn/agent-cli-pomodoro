@@ -10,8 +10,6 @@ A shared Pomodoro timer and unified statusline for AI coding CLIs, including Cla
 
 ![Agent CLI Pomodoro demo showing the shared statusline and native alarm](demo/pomodoro_demo.gif)
 
-[▶️ Watch the original 1080p MP4](demo/pomodoro_demo.mp4)
-
 ## ✨ Features
 
 - 🍅 Extended mode: 50 minutes of focus and 10 minutes of rest.
