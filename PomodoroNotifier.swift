@@ -113,6 +113,7 @@ final class PomodoroNotifier: NSObject, NSApplicationDelegate, NSWindowDelegate,
             .flatMap { NSImage(contentsOf: $0) } ?? NSApp.applicationIconImage
         NSApp.setActivationPolicy(.regular)
         NSApp.applicationIconImage = tomato
+        installAppMenu()
         let icon = NSImageView()
         icon.image = tomato
         icon.imageScaling = .scaleProportionallyUpOrDown
@@ -209,6 +210,20 @@ final class PomodoroNotifier: NSObject, NSApplicationDelegate, NSWindowDelegate,
         bringPanelToFront()
     }
 
+    private func installAppMenu() {
+        let mainMenu = NSMenu()
+        let appMenuItem = NSMenuItem()
+        mainMenu.addItem(appMenuItem)
+        let appMenu = NSMenu()
+        appMenu.addItem(
+            withTitle: "Quit Pomodoro",
+            action: #selector(NSApplication.terminate(_:)),
+            keyEquivalent: "q"
+        )
+        appMenuItem.submenu = appMenu
+        NSApp.mainMenu = mainMenu
+    }
+
     private func bringPanelToFront() {
         guard let window = panel else { return }
         NSApp.activate(ignoringOtherApps: true)
@@ -219,6 +234,10 @@ final class PomodoroNotifier: NSObject, NSApplicationDelegate, NSWindowDelegate,
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         bringPanelToFront()
         return true
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        return testAlarm
     }
 
     @objc private func silenceAlarm() {
@@ -243,7 +262,9 @@ final class PomodoroNotifier: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
     func windowWillClose(_ notification: Notification) {
         silenceAlarm()
-        NSApp.terminate(nil)
+        if testAlarm {
+            NSApp.terminate(nil)
+        }
     }
 
     func userNotificationCenter(
