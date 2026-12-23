@@ -13,6 +13,7 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var alarmActiveURL: URL!
     private var testAlarmActiveURL: URL!
     private var currentTitle = ""
+    private var currentSymbol = ""
     private let setSize = 4
 
     private struct TimerState: Decodable {
@@ -120,23 +121,42 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         String(format: "%02d:%02d", seconds / 60, seconds % 60)
     }
 
+    private func symbolImage(named name: String) -> NSImage? {
+        let config = NSImage.SymbolConfiguration(pointSize: 13.5, weight: .medium)
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: "Pomodoro")?
+            .withSymbolConfiguration(config)
+        image?.isTemplate = true
+        return image
+    }
+
     private func refreshStatus() {
         let now = Date()
         let state = loadState()
         let history = loadHistory()
         let todayCount = history[todayString(now: now)]?.count ?? 0
+        let symbolName: String
         let newTitle: String
         if state.phase == "ready" {
-            newTitle = "🍅 \(todayCount)"
+            symbolName = "timer"
+            newTitle = " \(todayCount)"
         } else {
             let seconds = remainingSeconds(for: state, now: now.timeIntervalSince1970)
-            let icon = state.phase == "break" ? "☕" : "🍅"
-            let pause = state.paused != nil ? " ⏸" : ""
-            newTitle = "\(icon) \(formatClock(seconds))\(pause) · \(todayCount)"
+            if state.paused != nil {
+                symbolName = "pause.circle.fill"
+            } else {
+                symbolName = state.phase == "break" ? "cup.and.saucer.fill" : "timer"
+            }
+            newTitle = " \(formatClock(seconds)) · \(todayCount)"
+        }
+        guard let button = statusItem.button else { return }
+        if symbolName != currentSymbol {
+            currentSymbol = symbolName
+            button.image = symbolImage(named: symbolName)
+            button.imagePosition = .imageLeading
         }
         if newTitle != currentTitle {
             currentTitle = newTitle
-            statusItem.button?.title = newTitle
+            button.title = newTitle
         }
     }
 
