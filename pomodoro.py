@@ -4,6 +4,7 @@
 """One personal Pomodoro clock shared by all terminal sessions on this Mac."""
 import argparse
 from array import array
+from datetime import datetime, timedelta
 import fcntl
 import json
 import math
@@ -18,6 +19,7 @@ import wave
 
 STATE = Path(os.environ.get("POMODORO_STATE_PATH", str(
     Path.home() / ".local/share/pomodoro/state.json")))
+HISTORY = STATE.with_name("history.json") if STATE.name == "state.json" else STATE.with_suffix(".history.json")
 MODES = {25: (25 * 60, 5 * 60), 50: (50 * 60, 10 * 60)}
 DEFAULT_MODE = 50
 LONG_BREAK = 30 * 60
@@ -26,9 +28,13 @@ TOMATO_ICON = Path.home() / ".local/share/pomodoro/tomato-alarm.icns"
 NOTIFIER_APP = Path.home() / "Applications/Pomodoro.app"
 
 
-def initial(mode=DEFAULT_MODE):
+def local_day(timestamp):
+    return datetime.fromtimestamp(timestamp).strftime("%Y-%m-%d")
+
+
+def initial(mode=DEFAULT_MODE, day=None):
     return {"phase": "ready", "completed": 0, "deadline": None, "paused": None,
-            "mode": mode, "cycle_mode": mode}
+            "mode": mode, "cycle_mode": mode, "day": day or local_day(time.time())}
 
 
 def load():
@@ -36,37 +42,144 @@ def load():
         state = json.loads(STATE.read_text())
         state.setdefault("mode", DEFAULT_MODE)
         state.setdefault("cycle_mode", state["mode"])
+        if "day" not in state:
+            if state.get("deadline") is not None:
+                state["day"] = local_day(state["deadline"])
+            else:
+                state["day"] = local_day(STATE.stat().st_mtime)
         return state
     except FileNotFoundError:
         return initial()
 
 
+def reset_for_new_day(state, today):
+    state.update(phase="ready", completed=0, deadline=None, paused=None,
+                 cycle_mode=state["mode"], day=today)
+
+
 def advance(state, now):
-    """Resolve elapsed intervals using absolute deadlines, even after sleep."""
+    """Resolve elapsed intervals using absolute deadlines and reset on a new day."""
     messages = []
+    completed_events = []
+    today = local_day(now)
+    saved_day = state.get("day", today)
+
     if state["deadline"] is None or state["paused"] is not None:
-        return messages
+        if saved_day != today:
+            reset_for_new_day(state, today)
+        return messages, completed_events
+
     if now >= state["deadline"] and state["phase"] == "focus":
+        focus_deadline = state["deadline"]
+        focus_minutes = state["cycle_mode"]
+        completed_events.append((local_day(focus_deadline), focus_minutes))
         state["completed"] += 1
-        short_break = MODES[state["cycle_mode"]][1]
+        short_break = MODES[focus_minutes][1]
         duration = LONG_BREAK if state["completed"] == SET_SIZE else short_break
         state["phase"] = "break"
         state["deadline"] += duration
         messages.append(f"Time for a break ({duration // 60} min).")
+
     if now >= state["deadline"] and state["phase"] == "break":
         if state["completed"] == SET_SIZE:
             state["completed"] = 0
         state["phase"] = "ready"
         state["deadline"] = None
         messages = ["Break finished. Start when you're ready."]
-    return messages
+
+    if saved_day != today and (state["phase"] == "ready" or now >= (state["deadline"] or 0)):
+        reset_for_new_day(state, today)
+        messages = []
+
+    return messages, completed_events
+
+
+def write_json(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as stream:
+        json.dump(data, stream)
+        temporary = Path(stream.name)
+    temporary.replace(path)
 
 
 def save(state):
-    with tempfile.NamedTemporaryFile(mode="w", dir=STATE.parent, delete=False) as stream:
-        json.dump(state, stream)
-        path = Path(stream.name)
-    path.replace(STATE)
+    write_json(STATE, state)
+
+
+def load_history():
+    try:
+        data = json.loads(HISTORY.read_text())
+        return data if isinstance(data, dict) else {}
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def record_history(events):
+    if not events:
+        return
+    history = load_history()
+    for day, minutes in events:
+        entry = history.get(day)
+        if not isinstance(entry, dict):
+            entry = {"count": 0, "minutes": 0}
+        entry["count"] = int(entry.get("count", 0)) + 1
+        entry["minutes"] = int(entry.get("minutes", 0)) + int(minutes)
+        history[day] = entry
+    write_json(HISTORY, history)
+
+
+def focus_mix(count, minutes):
+    """Infer 25- and 50-minute session counts from the stored aggregate."""
+    extra_minutes = minutes - 25 * count
+    if count <= 0 or extra_minutes < 0 or extra_minutes % 25:
+        return None
+    fifty_minute_sessions = extra_minutes // 25
+    twentyfive_minute_sessions = count - fifty_minute_sessions
+    if not 0 <= fifty_minute_sessions <= count:
+        return None
+    parts = []
+    if twentyfive_minute_sessions:
+        parts.append(f"{twentyfive_minute_sessions}×25 min")
+    if fifty_minute_sessions:
+        parts.append(f"{fifty_minute_sessions}×50 min")
+    return " + ".join(parts)
+
+
+def format_history(days=14, now=None):
+    now = time.time() if now is None else now
+    history = load_history()
+    today = local_day(now)
+    today_entry = history.get(today) if isinstance(history.get(today), dict) else {}
+    today_count = int(today_entry.get("count", 0))
+    today_minutes = int(today_entry.get("minutes", 0))
+    today_mix = focus_mix(today_count, today_minutes)
+    today_detail = f"; {today_mix}" if today_mix else ""
+    lines = [f"Today ({today}): {today_count} focus sessions ({today_minutes} min{today_detail})"]
+    cutoff = (datetime.fromtimestamp(now).date() - timedelta(days=max(1, days) - 1)).strftime("%Y-%m-%d")
+    rows = []
+    for day in sorted(history.keys(), reverse=True):
+        if day < cutoff:
+            continue
+        entry = history[day]
+        if not isinstance(entry, dict):
+            continue
+        count = int(entry.get("count", 0))
+        if count <= 0:
+            continue
+        minutes = int(entry.get("minutes", 0))
+        mix = focus_mix(count, minutes)
+        detail = f"; {mix}" if mix else ""
+        rows.append((day, count, minutes, detail))
+    if not rows:
+        lines.append("No completed focus sessions recorded in this period.")
+        return "\n".join(lines)
+    max_count = max(count for _, count, _, _ in rows)
+    lines.append("")
+    for day, count, minutes, detail in rows:
+        bar_len = min(max_count, count, 20)
+        bar = "🍅" * bar_len if max_count <= 8 else "█" * bar_len
+        lines.append(f"{day}  {count:>2}  ({minutes:>3} min{detail})  {bar}")
+    return "\n".join(lines)
 
 
 def display(state, now):
@@ -138,26 +251,55 @@ def play_sound(message, stop_file, native_popup=False):
                         process.wait()
 
 
-def notify(message, action="continue"):
-    STATE.parent.mkdir(parents=True, exist_ok=True)
-    stop_file = STATE.with_suffix(".alarm-stop")
-    active_file = STATE.with_suffix(".alarm-active")
-    with STATE.with_suffix(".alarm-lock").open("a") as lock:
+def alarm_files(action="continue"):
+    if action == "test":
+        return (
+            STATE.with_name(f"{STATE.stem}.test.alarm-stop"),
+            STATE.with_name(f"{STATE.stem}.test.alarm-active"),
+            STATE.with_name(f"{STATE.stem}.test.notice"),
+        )
+    return (
+        STATE.with_suffix(".alarm-stop"),
+        STATE.with_suffix(".alarm-active"),
+        STATE.with_suffix(".notice"),
+    )
+
+
+def acquire_alarm_lock(lock, preempt=False, timeout=3.0):
+    if not preempt:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
         except BlockingIOError:
+            return False
+    for stop_path in (STATE.with_suffix(".alarm-stop"), STATE.with_name(f"{STATE.stem}.test.alarm-stop")):
+        stop_path.touch()
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            time.sleep(0.05)
+    return False
+
+
+def notify(message, action="continue"):
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    stop_file, active_file, notice = alarm_files(action)
+    with STATE.with_suffix(".alarm-lock").open("a") as lock:
+        if not acquire_alarm_lock(lock, preempt=(action != "test")):
             return
         stop_file.unlink(missing_ok=True)
+        token = uuid.uuid4().hex
         try:
-            notice = STATE.with_suffix(".notice")
-            token = uuid.uuid4().hex
             notice.write_text(token)
             active_file.write_text(token)
             native_popup = False
             if NOTIFIER_APP.exists():
                 try:
                     result = subprocess.run([
-                        "/usr/bin/open", "-n", "-g", "-a", str(NOTIFIER_APP), "--args",
+                        "/usr/bin/open", "-n", "-a", str(NOTIFIER_APP), "--args",
                         message, str(stop_file), str(notice), token, action,
                         str(Path(__file__).resolve()), str(STATE.resolve()),
                     ], check=False, timeout=3)
@@ -176,8 +318,12 @@ def notify(message, action="continue"):
             if not stop_file.exists():
                 play_sound(message, stop_file, native_popup)
         finally:
-            active_file.unlink(missing_ok=True)
-            stop_file.unlink(missing_ok=True)
+            try:
+                if active_file.exists() and active_file.read_text() == token:
+                    active_file.unlink(missing_ok=True)
+                    stop_file.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def choose(options):
@@ -212,9 +358,13 @@ def menu():
         selected = choose({
             "1": action,
             "2": ("silence", "Stop alarm"),
-            "3": ("settings", "Settings"),
+            "3": ("history", "Daily history"),
+            "4": ("settings", "Settings"),
             "0": (None, "Exit"),
         })
+        if selected == "history":
+            print(f"\n{format_history(now=now)}")
+            continue
         if selected != "settings":
             return selected
         print("\nSettings\n")
@@ -233,18 +383,27 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", nargs="?", default="menu" if sys.stdin.isatty() else "status",
                         choices=["start", "pause", "resume", "reset", "status", "menu",
-                                 "classic", "extended", "sound", "silence", "tick"])
-    command = parser.parse_args().command
+                                 "classic", "extended", "sound", "silence", "history", "tick"])
+    parser.add_argument("--days", type=int, default=14,
+                        help="Number of days to show with the history command.")
+    args = parser.parse_args()
+    command = args.command
     if command == "menu":
         command = menu()
         if command is None:
             return
+    if command == "history":
+        print(format_history(days=args.days))
+        return
     if command == "sound":
         notify("This is a test alarm.", action="test")
         return
     if command == "silence":
         STATE.parent.mkdir(parents=True, exist_ok=True)
         STATE.with_suffix(".alarm-stop").touch()
+        test_stop, test_active, _ = alarm_files("test")
+        if test_active.exists():
+            test_stop.touch()
         print("Alarm silenced.")
         return
     now = time.time()
@@ -260,11 +419,11 @@ def main():
         state = load()
         previous = state.copy()
         now = time.time()
-        messages = advance(state, now)
+        messages, completed_events = advance(state, now)
         if command == "start" and state["phase"] == "ready":
             mode = state["mode"]
             state.update(phase="focus", deadline=now + MODES[mode][0], paused=None,
-                         cycle_mode=mode)
+                         cycle_mode=mode, day=local_day(now))
             STATE.with_suffix(".notice").unlink(missing_ok=True)
             messages = []
         elif command == "pause" and state["deadline"] is not None and state["paused"] is None:
@@ -274,11 +433,12 @@ def main():
             state["deadline"] = now + state["paused"]
             state["paused"] = None
         elif command == "reset":
-            state = initial(state["mode"])
+            state = initial(state["mode"], day=local_day(now))
             STATE.with_suffix(".notice").unlink(missing_ok=True)
             messages = []
         elif command in ("classic", "extended"):
             state["mode"] = 25 if command == "classic" else 50
+        record_history(completed_events)
         if state != previous:
             save(state)
 

@@ -96,7 +96,7 @@ final class PomodoroNotifier: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
     private func showPanel(message: String) {
         let window = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 436, height: 392),
+            contentRect: NSRect(x: 0, y: 0, width: 436, height: 372),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -105,10 +105,15 @@ final class PomodoroNotifier: NSObject, NSApplicationDelegate, NSWindowDelegate,
         window.delegate = self
         window.isReleasedWhenClosed = false
         window.isFloatingPanel = true
+        window.hidesOnDeactivate = false
+        window.level = .floating
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
         let tomato = Bundle.main.url(forResource: "tomato-alarm", withExtension: "icns")
             .flatMap { NSImage(contentsOf: $0) } ?? NSApp.applicationIconImage
+        NSApp.setActivationPolicy(.regular)
+        NSApp.applicationIconImage = tomato
+        installAppMenu()
         let icon = NSImageView()
         icon.image = tomato
         icon.imageScaling = .scaleProportionallyUpOrDown
@@ -161,21 +166,7 @@ final class PomodoroNotifier: NSObject, NSApplicationDelegate, NSWindowDelegate,
         proceed.bezelStyle = .rounded
         proceed.controlSize = .large
         proceed.keyEquivalent = "\r"
-        func actionColumn(_ button: NSButton, detail: String) -> NSStackView {
-            let hint = NSTextField(labelWithString: detail)
-            hint.font = .systemFont(ofSize: 12)
-            hint.textColor = .secondaryLabelColor
-            hint.alignment = .center
-            let column = NSStackView(views: [button, hint])
-            column.orientation = .vertical
-            column.alignment = .centerX
-            column.spacing = 4
-            button.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
-            return column
-        }
-        let muteColumn = actionColumn(silence, detail: "Keep this window open")
-        let proceedColumn = actionColumn(proceed, detail: resumeWork ? "Begin focus and close" : (testAlarm ? "Timer keeps running" : "Break keeps running"))
-        let buttons = NSStackView(views: [muteColumn, proceedColumn])
+        let buttons = NSStackView(views: [silence, proceed])
         buttons.orientation = .horizontal
         buttons.alignment = .centerY
         buttons.distribution = .fillEqually
@@ -202,8 +193,37 @@ final class PomodoroNotifier: NSObject, NSApplicationDelegate, NSWindowDelegate,
         ])
         panel = window
         window.center()
+        bringPanelToFront()
+    }
+
+    private func installAppMenu() {
+        let mainMenu = NSMenu()
+        let appMenuItem = NSMenuItem()
+        mainMenu.addItem(appMenuItem)
+        let appMenu = NSMenu()
+        appMenu.addItem(
+            withTitle: "Quit Pomodoro",
+            action: #selector(NSApplication.terminate(_:)),
+            keyEquivalent: "q"
+        )
+        appMenuItem.submenu = appMenu
+        NSApp.mainMenu = mainMenu
+    }
+
+    private func bringPanelToFront() {
+        guard let window = panel else { return }
         NSApp.activate(ignoringOtherApps: true)
+        window.orderFrontRegardless()
         window.makeKeyAndOrderFront(nil)
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        bringPanelToFront()
+        return true
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        return testAlarm
     }
 
     @objc private func silenceAlarm() {
@@ -228,7 +248,9 @@ final class PomodoroNotifier: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
     func windowWillClose(_ notification: Notification) {
         silenceAlarm()
-        NSApp.terminate(nil)
+        if testAlarm {
+            NSApp.terminate(nil)
+        }
     }
 
     func userNotificationCenter(
@@ -237,6 +259,17 @@ final class PomodoroNotifier: NSObject, NSApplicationDelegate, NSWindowDelegate,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
         completionHandler([.banner, .list])
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        DispatchQueue.main.async { [weak self] in
+            self?.bringPanelToFront()
+            completionHandler()
+        }
     }
 }
 

@@ -34,6 +34,7 @@ A shared Pomodoro timer and unified statusline for AI coding CLIs, including Cla
 - 🤖 One persistent timer across all integrated CLI sessions on the same Mac.
 - 📊 Context usage, compaction count, active model, reasoning effort, and Git branch in the statusline.
 - 🔔 Native macOS notifications and an audible alarm at the end of focus and rest.
+- 🧭 Optional menu bar countdown showing today's completed count and recent daily history.
 - 🖥️ A centered alarm panel with a live countdown and intuitive controls.
 
 <img src="tomato-alarm.png" alt="Exploding tomato alarm icon" width="112">
@@ -86,6 +87,7 @@ Select Start Pomodoro to begin. The focus timer automatically starts the appropr
 | `pomodoro silence` | Silence the current alarm |
 | `pomodoro sound` | Test the alarm, notification and panel |
 | `pomodoro status` | Read the shared timer status |
+| `pomodoro history` | Show completed Pomodoros per day (`--days N` to adjust the range) |
 | `pomodoro reset` | Reset the timer and cycle count |
 
 A mode change during an active interval takes effect with the next Pomodoro.
@@ -96,13 +98,15 @@ A mode change during an active interval takes effect with the next Pomodoro.
 | --- | --- |
 | `pomodoro.py` | Shared timer, commands, menu, and alarm |
 | `PomodoroNotifier.swift` | Native notification application and alarm panel |
+| `PomodoroMenuBar.swift` | macOS menu bar item showing countdown, daily history, and quick controls |
 | `tomato-alarm.png` | Source illustration |
 | `tomato-alarm.icns` | macOS application icon |
+| `tomato-menubar.png` | Monochrome menu bar tomato icon |
 | `statusline-command.sh` | Claude Code and agy statusline adapter |
 | `context-footer.py` | Codex MCP statusline provider |
 | `install-pomodoro.py` | macOS installer |
 
-The timer stores its state under `~/.local/share/pomodoro/` and can continue while the CLI sessions are closed.
+The timer stores its state and daily history under `~/.local/share/pomodoro/` and can continue while the CLI sessions are closed. Completed cycles reset automatically at the start of a new local day while keeping your preferred mode and daily history.
 
 ## 📜 Author and license
 
