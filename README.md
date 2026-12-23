@@ -101,6 +101,7 @@ A mode change during an active interval takes effect with the next Pomodoro.
 | `PomodoroMenuBar.swift` | macOS menu bar item showing countdown, daily history, and quick controls |
 | `tomato-alarm.png` | Source illustration |
 | `tomato-alarm.icns` | macOS application icon |
+| `tomato-menubar.png` | Monochrome menu bar tomato icon |
 | `statusline-command.sh` | Claude Code and agy statusline adapter |
 | `context-footer.py` | Codex MCP statusline provider |
 | `install-pomodoro.py` | macOS installer |

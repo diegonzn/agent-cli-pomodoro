@@ -121,122 +121,26 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         String(format: "%02d:%02d", seconds / 60, seconds % 60)
     }
 
-    private func tomatoImage(outlineOnly: Bool) -> NSImage {
-        let size: CGFloat = 18
-        let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
-            let s = min(rect.width, rect.height) / 18.0
-            let body = NSBezierPath()
-            body.move(to: NSPoint(x: 9.0 * s, y: 11.8 * s))
-            body.curve(to: NSPoint(x: 15.8 * s, y: 7.3 * s),
-                       controlPoint1: NSPoint(x: 13.6 * s, y: 13.0 * s),
-                       controlPoint2: NSPoint(x: 16.0 * s, y: 10.5 * s))
-            body.curve(to: NSPoint(x: 9.0 * s, y: 1.9 * s),
-                       controlPoint1: NSPoint(x: 15.6 * s, y: 3.7 * s),
-                       controlPoint2: NSPoint(x: 12.6 * s, y: 1.8 * s))
-            body.curve(to: NSPoint(x: 2.2 * s, y: 7.3 * s),
-                       controlPoint1: NSPoint(x: 5.4 * s, y: 1.8 * s),
-                       controlPoint2: NSPoint(x: 2.4 * s, y: 3.7 * s))
-            body.curve(to: NSPoint(x: 9.0 * s, y: 11.8 * s),
-                       controlPoint1: NSPoint(x: 2.0 * s, y: 10.5 * s),
-                       controlPoint2: NSPoint(x: 4.4 * s, y: 13.0 * s))
-            body.close()
-
-            NSColor.black.setFill()
-            NSColor.black.setStroke()
-            if outlineOnly {
-                body.lineWidth = 1.45 * s
-                body.lineJoinStyle = .round
-                body.stroke()
-            } else {
-                body.fill()
-            }
-
-            if let context = NSGraphicsContext.current {
-                context.saveGraphicsState()
-                context.compositingOperation = .destinationOut
-                if !outlineOnly {
-                    let cut = NSBezierPath()
-                    cut.move(to: NSPoint(x: 4.3 * s, y: 12.1 * s))
-                    cut.curve(to: NSPoint(x: 9.0 * s, y: 10.5 * s),
-                              controlPoint1: NSPoint(x: 6.2 * s, y: 11.4 * s),
-                              controlPoint2: NSPoint(x: 7.6 * s, y: 10.5 * s))
-                    cut.curve(to: NSPoint(x: 13.7 * s, y: 12.1 * s),
-                              controlPoint1: NSPoint(x: 10.4 * s, y: 10.5 * s),
-                              controlPoint2: NSPoint(x: 11.8 * s, y: 11.4 * s))
-                    cut.lineWidth = 1.15 * s
-                    cut.lineCapStyle = .round
-                    cut.stroke()
-
-                    let shine = NSBezierPath()
-                    shine.move(to: NSPoint(x: 4.8 * s, y: 6.7 * s))
-                    shine.curve(to: NSPoint(x: 6.1 * s, y: 8.9 * s),
-                                controlPoint1: NSPoint(x: 4.8 * s, y: 7.8 * s),
-                                controlPoint2: NSPoint(x: 5.3 * s, y: 8.5 * s))
-                    shine.lineWidth = 1.15 * s
-                    shine.lineCapStyle = .round
-                    shine.stroke()
-                } else {
-                    let notch = NSBezierPath()
-                    notch.move(to: NSPoint(x: 6.1 * s, y: 12.0 * s))
-                    notch.curve(to: NSPoint(x: 11.9 * s, y: 12.0 * s),
-                                controlPoint1: NSPoint(x: 8.0 * s, y: 12.2 * s),
-                                controlPoint2: NSPoint(x: 10.0 * s, y: 12.2 * s))
-                    notch.lineWidth = 2.6 * s
-                    notch.stroke()
-                }
-                context.restoreGraphicsState()
-            }
-
-            let leaves = NSBezierPath()
-            leaves.move(to: NSPoint(x: 9.0 * s, y: 13.3 * s))
-            leaves.curve(to: NSPoint(x: 3.9 * s, y: 12.8 * s),
-                         controlPoint1: NSPoint(x: 7.0 * s, y: 14.1 * s),
-                         controlPoint2: NSPoint(x: 5.2 * s, y: 13.7 * s))
-            leaves.curve(to: NSPoint(x: 8.0 * s, y: 11.9 * s),
-                         controlPoint1: NSPoint(x: 5.6 * s, y: 12.1 * s),
-                         controlPoint2: NSPoint(x: 6.9 * s, y: 12.0 * s))
-            leaves.curve(to: NSPoint(x: 9.0 * s, y: 10.5 * s),
-                         controlPoint1: NSPoint(x: 8.4 * s, y: 11.2 * s),
-                         controlPoint2: NSPoint(x: 8.7 * s, y: 10.7 * s))
-            leaves.curve(to: NSPoint(x: 10.0 * s, y: 11.9 * s),
-                         controlPoint1: NSPoint(x: 9.3 * s, y: 10.7 * s),
-                         controlPoint2: NSPoint(x: 9.6 * s, y: 11.2 * s))
-            leaves.curve(to: NSPoint(x: 14.1 * s, y: 12.8 * s),
-                         controlPoint1: NSPoint(x: 11.1 * s, y: 12.0 * s),
-                         controlPoint2: NSPoint(x: 12.4 * s, y: 12.1 * s))
-            leaves.curve(to: NSPoint(x: 9.0 * s, y: 13.3 * s),
-                         controlPoint1: NSPoint(x: 12.8 * s, y: 13.7 * s),
-                         controlPoint2: NSPoint(x: 11.0 * s, y: 14.1 * s))
-            leaves.close()
-            leaves.fill()
-
-            let stem = NSBezierPath()
-            stem.move(to: NSPoint(x: 9.0 * s, y: 12.9 * s))
-            stem.curve(to: NSPoint(x: 10.4 * s, y: 16.3 * s),
-                       controlPoint1: NSPoint(x: 9.0 * s, y: 14.3 * s),
-                       controlPoint2: NSPoint(x: 9.4 * s, y: 15.6 * s))
-            stem.lineWidth = 1.6 * s
-            stem.lineCapStyle = .round
-            stem.stroke()
-            return true
+    private func tomatoImage() -> NSImage? {
+        guard let url = Bundle.main.url(forResource: "tomato-menubar", withExtension: "png"),
+              let image = NSImage(contentsOf: url) else {
+            return nil
         }
+        image.size = NSSize(width: 17, height: 17)
         image.isTemplate = true
         return image
     }
 
     private func statusIcon(named name: String) -> NSImage? {
-        switch name {
-        case "tomato-filled":
-            return tomatoImage(outlineOnly: false)
-        case "tomato-outline":
-            return tomatoImage(outlineOnly: true)
-        default:
-            let config = NSImage.SymbolConfiguration(pointSize: 13.5, weight: .medium)
-            let image = NSImage(systemSymbolName: name, accessibilityDescription: "Pomodoro")?
-                .withSymbolConfiguration(config)
-            image?.isTemplate = true
+        if name == "tomato", let image = tomatoImage() {
             return image
         }
+        let fallback = name == "tomato" ? "timer" : name
+        let config = NSImage.SymbolConfiguration(pointSize: 13.5, weight: .medium)
+        let image = NSImage(systemSymbolName: fallback, accessibilityDescription: "Pomodoro")?
+            .withSymbolConfiguration(config)
+        image?.isTemplate = true
+        return image
     }
 
     private func refreshStatus() {
@@ -247,14 +151,14 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let symbolName: String
         let newTitle: String
         if state.phase == "ready" {
-            symbolName = "tomato-outline"
+            symbolName = "tomato"
             newTitle = " \(todayCount)"
         } else {
             let seconds = remainingSeconds(for: state, now: now.timeIntervalSince1970)
             if state.paused != nil {
                 symbolName = "pause.circle.fill"
             } else {
-                symbolName = state.phase == "break" ? "cup.and.saucer.fill" : "tomato-filled"
+                symbolName = state.phase == "break" ? "cup.and.saucer.fill" : "tomato"
             }
             newTitle = " \(formatClock(seconds)) · \(todayCount)"
         }
@@ -348,7 +252,7 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(actionItem("Reset cycle", action: #selector(resetCycle)))
         menu.addItem(.separator())
-        menu.addItem(actionItem("Quit menu bar", action: #selector(quitApp), key: "q"))
+        menu.addItem(actionItem("Quit", action: #selector(quitApp), key: "q"))
     }
 
     private func runCommand(_ argument: String) {

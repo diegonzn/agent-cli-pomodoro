@@ -42,8 +42,12 @@ def write(target, content, mode=None):
     temporary.replace(target)
 
 
-def build_app_bundle(app, source, icon, bundle_id, display_name, executable_name, allow_known_exec=False):
-    build = hashlib.sha256(source.read_bytes() + icon.read_bytes()).hexdigest()
+def build_app_bundle(app, source, icon, bundle_id, display_name, executable_name,
+                     allow_known_exec=False, extra_resources=()):
+    digest = hashlib.sha256(source.read_bytes() + icon.read_bytes())
+    for resource in extra_resources:
+        digest.update(resource.read_bytes())
+    build = digest.hexdigest()
     if app.exists():
         info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
         known_app = (allow_known_exec
@@ -63,6 +67,8 @@ def build_app_bundle(app, source, icon, bundle_id, display_name, executable_name
         binaries.mkdir(parents=True)
         resources.mkdir()
         shutil.copyfile(icon, resources / icon.name)
+        for resource in extra_resources:
+            shutil.copyfile(resource, resources / resource.name)
         (contents / "Info.plist").write_bytes(plistlib.dumps({
             "CFBundleIdentifier": bundle_id,
             "CFBundleName": display_name,
@@ -114,6 +120,7 @@ def install_menubar(home):
         MENUBAR_ID,
         "PomodoroBar",
         "PomodoroMenuBar",
+        extra_resources=(SOURCE / "tomato-menubar.png",),
     )
 
 
