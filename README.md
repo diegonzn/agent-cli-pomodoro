@@ -43,7 +43,7 @@ A shared Pomodoro timer and unified statusline for AI coding CLIs, including Cla
 
 - macOS Ventura or later.
 - Python 3.11 or later.
-- Swift and Xcode Command Line Tools to build the native notification application.
+- Swift and Xcode Command Line Tools to install from source or build the package.
 - Claude Code, Codex, and Antigravity CLI integrations are optional. Install the CLI or CLIs you want to use.
 
 ## 🚀 Installation
@@ -57,6 +57,17 @@ python3 install-pomodoro.py
 ```
 
 The installer builds the native notification application, installs the shared timer, configures detected CLIs, and registers a macOS background agent. Existing settings are backed up before changes. For a custom Codex configuration directory, use the `CODEX_HOME` environment variable or pass `--codex-home /path/to/config-directory` (repeatable).
+
+### Universal installer package
+
+Install the DMG build dependency, then build unsigned Intel and Apple Silicon `.pkg` and drag-and-drop `.dmg` installers from source:
+
+```bash
+python3 -m pip install -r packaging/requirements.txt
+python3 packaging/build_pkg.py
+```
+
+This creates `dist/Agent-CLI-Pomodoro-1.0.0-universal.pkg` and `dist/Agent-CLI-Pomodoro-1.0.0-universal.dmg`. The disk image contains only `PomodoroBar.app` and an Applications shortcut for a standard drag-and-drop install. Use the separate package to install the CLI, notifier app, and background timer; it installs apps in `~/Applications`, or reuses matching apps already dragged to `/Applications`. The package requires Python 3.11 or later but includes prebuilt universal apps, so Xcode is not needed on the target Mac. Public distribution requires Developer ID signing and notarization.
 
 Ensure `~/.local/bin` is on your shell's `PATH`:
 

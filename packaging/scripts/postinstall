@@ -1,0 +1,72 @@
+#!/bin/bash
+set -euo pipefail
+
+package_root="/Library/Application Support/Agent CLI Pomodoro"
+source_directory="$package_root/Source"
+apps_directory="$package_root/Apps"
+console_user=$(/usr/bin/stat -f '%Su' /dev/console)
+
+case "$console_user" in
+    root|_mbsetupuser|loginwindow)
+        echo "Install while signed in to the macOS account that should receive Pomodoro." >&2
+        exit 1
+        ;;
+esac
+
+console_uid=$(/usr/bin/id -u "$console_user")
+console_home=$(/usr/bin/dscl . -read "/Users/$console_user" NFSHomeDirectory | /usr/bin/awk '{print $2}')
+applications_directory="$console_home/Applications"
+
+bundle_matches_prebuilt() {
+    local installed_bundle="$1"
+    local packaged_bundle="$2"
+    local key
+    local installed_value
+    local packaged_value
+    [ -d "$installed_bundle" ] || return 1
+    for key in CFBundleIdentifier CFBundleExecutable PomodoroBuildHash; do
+        installed_value=$(/usr/libexec/PlistBuddy -c "Print :$key" "$installed_bundle/Contents/Info.plist" 2>/dev/null) || return 1
+        packaged_value=$(/usr/libexec/PlistBuddy -c "Print :$key" "$packaged_bundle/Contents/Info.plist" 2>/dev/null) || return 1
+        [ "$installed_value" = "$packaged_value" ] || return 1
+    done
+}
+
+if bundle_matches_prebuilt "/Applications/Pomodoro.app" "$apps_directory/Pomodoro.app" \
+    && bundle_matches_prebuilt "/Applications/PomodoroBar.app" "$apps_directory/PomodoroBar.app"
+then
+    applications_directory="/Applications"
+fi
+
+user_path="$console_home/.pyenv/shims:$console_home/.pyenv/bin:$console_home/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+python=""
+
+for candidate in \
+    "$console_home/.pyenv/shims/python3" \
+    "$console_home/.local/bin/python3" \
+    /opt/homebrew/bin/python3 \
+    /usr/local/bin/python3 \
+    /Library/Frameworks/Python.framework/Versions/*/bin/python3 \
+    /usr/bin/python3
+do
+    if [ ! -x "$candidate" ]; then
+        continue
+    fi
+    if /usr/bin/sudo -u "$console_user" /usr/bin/env \
+        HOME="$console_home" PYENV_ROOT="$console_home/.pyenv" PATH="$user_path" \
+        "$candidate" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' \
+        >/dev/null 2>&1
+    then
+        python="$candidate"
+        break
+    fi
+done
+
+if [ -z "$python" ]; then
+    echo "Python 3.11 or later is required. Install it for $console_user and run the package again." >&2
+    exit 1
+fi
+
+/bin/launchctl asuser "$console_uid" /usr/bin/sudo -u "$console_user" /usr/bin/env \
+    HOME="$console_home" PYENV_ROOT="$console_home/.pyenv" PATH="$user_path" \
+    "$python" "$source_directory/install-pomodoro.py" \
+    --prebuilt-apps "$apps_directory" --applications-dir "$applications_directory"
