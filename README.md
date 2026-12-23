@@ -86,6 +86,7 @@ Select Start Pomodoro to begin. The focus timer automatically starts the appropr
 | `pomodoro silence` | Silence the current alarm |
 | `pomodoro sound` | Test the alarm, notification and panel |
 | `pomodoro status` | Read the shared timer status |
+| `pomodoro history` | Show completed Pomodoros per day (`--days N` to adjust the range) |
 | `pomodoro reset` | Reset the timer and cycle count |
 
 A mode change during an active interval takes effect with the next Pomodoro.
@@ -102,7 +103,7 @@ A mode change during an active interval takes effect with the next Pomodoro.
 | `context-footer.py` | Codex MCP statusline provider |
 | `install-pomodoro.py` | macOS installer |
 
-The timer stores its state under `~/.local/share/pomodoro/` and can continue while the CLI sessions are closed.
+The timer stores its state and daily history under `~/.local/share/pomodoro/` and can continue while the CLI sessions are closed. Completed cycles reset automatically at the start of a new local day while keeping your preferred mode and daily history.
 
 ## 📜 Author and license
 

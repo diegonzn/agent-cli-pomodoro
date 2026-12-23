@@ -105,10 +105,14 @@ final class PomodoroNotifier: NSObject, NSApplicationDelegate, NSWindowDelegate,
         window.delegate = self
         window.isReleasedWhenClosed = false
         window.isFloatingPanel = true
+        window.hidesOnDeactivate = false
+        window.level = .floating
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
         let tomato = Bundle.main.url(forResource: "tomato-alarm", withExtension: "icns")
             .flatMap { NSImage(contentsOf: $0) } ?? NSApp.applicationIconImage
+        NSApp.setActivationPolicy(.regular)
+        NSApp.applicationIconImage = tomato
         let icon = NSImageView()
         icon.image = tomato
         icon.imageScaling = .scaleProportionallyUpOrDown
@@ -202,8 +206,19 @@ final class PomodoroNotifier: NSObject, NSApplicationDelegate, NSWindowDelegate,
         ])
         panel = window
         window.center()
+        bringPanelToFront()
+    }
+
+    private func bringPanelToFront() {
+        guard let window = panel else { return }
         NSApp.activate(ignoringOtherApps: true)
+        window.orderFrontRegardless()
         window.makeKeyAndOrderFront(nil)
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        bringPanelToFront()
+        return true
     }
 
     @objc private func silenceAlarm() {
@@ -237,6 +252,17 @@ final class PomodoroNotifier: NSObject, NSApplicationDelegate, NSWindowDelegate,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
         completionHandler([.banner, .list])
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        DispatchQueue.main.async { [weak self] in
+            self?.bringPanelToFront()
+            completionHandler()
+        }
     }
 }
 
