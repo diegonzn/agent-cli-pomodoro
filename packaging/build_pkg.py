@@ -111,9 +111,22 @@ def build_package(output, version):
             "/usr/bin/swift", str(ROOT / "packaging/dmg-background.swift"), str(background),
         ], check=True)
 
+        dmg_apps_directory = Path(temporary) / "dmg-apps"
+        dmg_apps_directory.mkdir()
+        dmg_app = dmg_apps_directory / app_name
+        shutil.copytree(apps_directory / app_name, dmg_app, copy_function=shutil.copy2)
+        resources = dmg_app / "Contents/Resources"
+        shutil.copy2(output, resources / "Pomodoro-Setup.pkg")
+        subprocess.run([
+            "/usr/bin/codesign", "--force", "--sign", "-", str(dmg_app),
+        ], check=True)
+        subprocess.run([
+            "/usr/bin/codesign", "--verify", "--deep", "--strict", str(dmg_app),
+        ], check=True)
+
         settings = Path(temporary) / "dmgbuild-settings.py"
         settings.write_text(
-            f"files = [{str(apps_directory / app_name)!r}]\n"
+            f"files = [{str(dmg_app)!r}]\n"
             "symlinks = {'Applications': '/Applications'}\n"
             f"background = {str(background)!r}\n"
             "filesystem = 'APFS'\n"

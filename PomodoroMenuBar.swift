@@ -3,7 +3,7 @@
 import AppKit
 import Foundation
 
-final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private var statusItem: NSStatusItem!
     private var menu = NSMenu()
     private var timer: Timer?
@@ -14,6 +14,8 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var testAlarmActiveURL: URL!
     private var currentTitle = ""
     private var currentSymbol = ""
+    private var setupWindow: NSWindow?
+    private var launchingInstaller = false
     private let setSize = 4
 
     private struct TimerState: Decodable {
@@ -55,6 +57,15 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         testAlarmActiveURL = stateURL.deletingLastPathComponent()
             .appendingPathComponent("\(stem).test.alarm-active")
 
+        if installationIsReady(home: home) {
+            startMenuBar()
+        } else {
+            showSetupWindow(home: home)
+        }
+    }
+
+    private func startMenuBar() {
+        NSApp.setActivationPolicy(.accessory)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
             button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
@@ -70,6 +81,205 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let timer = timer {
             RunLoop.main.add(timer, forMode: .common)
         }
+    }
+
+    private func installationIsReady(home: URL) -> Bool {
+        let launchAgents = home.appendingPathComponent("Library/LaunchAgents", isDirectory: true)
+        return FileManager.default.isExecutableFile(atPath: timerCommand)
+            && FileManager.default.fileExists(atPath: launchAgents
+                .appendingPathComponent("io.github.diegonzn.agent-cli-pomodoro.timer.plist").path)
+            && FileManager.default.fileExists(atPath: launchAgents
+                .appendingPathComponent("io.github.diegonzn.agent-cli-pomodoro.menubar.plist").path)
+    }
+
+    private func hasPython311(home: URL) -> Bool {
+        var candidates = [
+            home.appendingPathComponent(".pyenv/shims/python3").path,
+            home.appendingPathComponent(".local/bin/python3").path,
+            "/opt/homebrew/bin/python3",
+            "/usr/local/bin/python3",
+            "/usr/bin/python3",
+        ]
+        let frameworkVersions = "/Library/Frameworks/Python.framework/Versions"
+        if let versions = try? FileManager.default.contentsOfDirectory(atPath: frameworkVersions) {
+            candidates += versions
+                .filter { $0 != "Current" }
+                .map { "\(frameworkVersions)/\($0)/bin/python3" }
+        }
+
+        for candidate in Set(candidates) where FileManager.default.isExecutableFile(atPath: candidate) {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: candidate)
+            process.arguments = [
+                "-c", "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)",
+            ]
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            do {
+                try process.run()
+                process.waitUntilExit()
+                if process.terminationStatus == 0 { return true }
+            } catch {
+                continue
+            }
+        }
+        return false
+    }
+
+    private func showSetupWindow(home: URL) {
+        let spanish = Locale.preferredLanguages.first?.hasPrefix("es") ?? false
+        let pythonAvailable = hasPython311(home: home)
+        let installerAvailable = Bundle.main.url(forResource: "Pomodoro-Setup", withExtension: "pkg") != nil
+        let titleText = pythonAvailable ? (spanish ? "Bienvenido a Pomodoro" : "Welcome to Pomodoro")
+            : (spanish ? "Antes necesitamos Python" : "Python is needed first")
+        let bodyText: String
+        let detailText: String
+        if !pythonAvailable {
+            bodyText = spanish
+                ? "El temporizador necesita Python 3.11 o posterior. Instálalo y vuelve a abrir Pomodoro."
+                : "The timer needs Python 3.11 or later. Install it, then open Pomodoro again."
+            detailText = spanish
+                ? "Se abrirá la página oficial de descargas de Python."
+                : "We’ll open Python’s official downloads page."
+        } else if installerAvailable {
+            bodyText = spanish
+                ? "Configuraremos el temporizador y conectaremos las herramientas compatibles que ya tengas. No necesitas usar Terminal."
+                : "We’ll set up the timer and connect compatible tools already on your Mac. No Terminal commands are needed."
+            detailText = spanish
+                ? "Se abrirá el instalador de macOS y puede pedirte confirmar con tu contraseña."
+                : "The macOS installer will open and may ask you to confirm with your password."
+        } else {
+            bodyText = spanish
+                ? "Esta copia no incluye el instalador completo. Descarga la versión oficial para continuar."
+                : "This copy does not include the full installer. Download the official release to continue."
+            detailText = spanish
+                ? "El instalador configura el temporizador y las integraciones detectadas."
+                : "The installer sets up the timer and detected integrations."
+        }
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: 390),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "Pomodoro"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+
+        let background = NSVisualEffectView()
+        background.material = .windowBackground
+        background.blendingMode = .behindWindow
+        background.state = .active
+        background.translatesAutoresizingMaskIntoConstraints = false
+        window.contentView = background
+
+        let appIcon = NSImageView(image: NSApp.applicationIconImage)
+        appIcon.imageScaling = .scaleProportionallyUpOrDown
+        appIcon.translatesAutoresizingMaskIntoConstraints = false
+
+        let title = NSTextField(labelWithString: titleText)
+        title.font = .systemFont(ofSize: 25, weight: .semibold)
+        title.alignment = .center
+
+        let body = NSTextField(wrappingLabelWithString: bodyText)
+        body.font = .systemFont(ofSize: 14)
+        body.textColor = .secondaryLabelColor
+        body.alignment = .center
+
+        let detail = NSTextField(wrappingLabelWithString: detailText)
+        detail.font = .systemFont(ofSize: 12)
+        detail.textColor = .tertiaryLabelColor
+        detail.alignment = .center
+
+        let primaryTitle: String
+        let primaryAction: Selector
+        if !pythonAvailable {
+            primaryTitle = spanish ? "Obtener Python" : "Get Python"
+            primaryAction = #selector(openPythonDownloads)
+        } else if installerAvailable {
+            primaryTitle = spanish ? "Instalar Pomodoro" : "Install Pomodoro"
+            primaryAction = #selector(launchSetupInstaller)
+        } else {
+            primaryTitle = spanish ? "Descargar instalador" : "Download installer"
+            primaryAction = #selector(openPomodoroRelease)
+        }
+        let primary = NSButton(title: primaryTitle, target: self, action: primaryAction)
+        primary.bezelStyle = .rounded
+        primary.controlSize = .large
+        primary.keyEquivalent = "\r"
+
+        let quit = NSButton(title: spanish ? "Salir" : "Quit", target: self, action: #selector(quitApp))
+        quit.bezelStyle = .rounded
+        quit.controlSize = .large
+
+        let buttons = NSStackView(views: [quit, primary])
+        buttons.orientation = .horizontal
+        buttons.alignment = .centerY
+        buttons.spacing = 12
+
+        let content = NSStackView(views: [appIcon, title, body, detail, buttons])
+        content.orientation = .vertical
+        content.alignment = .centerX
+        content.spacing = 13
+        content.translatesAutoresizingMaskIntoConstraints = false
+        background.addSubview(content)
+
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 36),
+            content.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -36),
+            content.centerYAnchor.constraint(equalTo: background.centerYAnchor),
+            appIcon.widthAnchor.constraint(equalToConstant: 72),
+            appIcon.heightAnchor.constraint(equalToConstant: 72),
+            body.widthAnchor.constraint(lessThanOrEqualToConstant: 430),
+            detail.widthAnchor.constraint(lessThanOrEqualToConstant: 430),
+        ])
+
+        setupWindow = window
+        window.center()
+        NSApp.setActivationPolicy(.regular)
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc private func launchSetupInstaller() {
+        guard let package = Bundle.main.url(forResource: "Pomodoro-Setup", withExtension: "pkg"),
+              NSWorkspace.shared.open(package) else {
+            showSetupError()
+            return
+        }
+        launchingInstaller = true
+        NSApp.terminate(nil)
+    }
+
+    @objc private func openPythonDownloads() {
+        guard let url = URL(string: "https://www.python.org/downloads/macos/") else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    @objc private func openPomodoroRelease() {
+        guard let url = URL(string: "https://github.com/diegonzn/agent-cli-pomodoro/releases/latest") else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    private func showSetupError() {
+        let alert = NSAlert()
+        let spanish = Locale.preferredLanguages.first?.hasPrefix("es") ?? false
+        alert.messageText = spanish ? "No se pudo abrir el instalador" : "The installer could not be opened"
+        alert.informativeText = spanish
+            ? "Cierra Pomodoro y vuelve a descargar el instalador desde el sitio oficial."
+            : "Quit Pomodoro and download the installer again from the official site."
+        alert.alertStyle = .warning
+        alert.runModal()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let window = setupWindow, notification.object as? NSWindow === window,
+              !launchingInstaller,
+              !installationIsReady(home: FileManager.default.homeDirectoryForCurrentUser) else { return }
+        NSApp.terminate(nil)
     }
 
     private func todayString(now: Date = Date()) -> String {

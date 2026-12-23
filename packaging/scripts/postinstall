@@ -31,8 +31,7 @@ bundle_matches_prebuilt() {
     done
 }
 
-if bundle_matches_prebuilt "/Applications/Pomodoro.app" "$apps_directory/Pomodoro.app" \
-    && bundle_matches_prebuilt "/Applications/PomodoroBar.app" "$apps_directory/PomodoroBar.app"
+if bundle_matches_prebuilt "/Applications/PomodoroBar.app" "$apps_directory/PomodoroBar.app"
 then
     applications_directory="/Applications"
 fi

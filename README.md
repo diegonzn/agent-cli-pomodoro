@@ -69,6 +69,8 @@ python3 packaging/build_pkg.py
 
 This creates `dist/Agent-CLI-Pomodoro-1.0.0-universal.pkg` and `dist/Agent-CLI-Pomodoro-1.0.0-universal.dmg`. The disk image contains only `PomodoroBar.app` and an Applications shortcut for a standard drag-and-drop install. Use the separate package to install the CLI, notifier app, and background timer; it installs apps in `~/Applications`, or reuses matching apps already dragged to `/Applications`. The package requires Python 3.11 or later but includes prebuilt universal apps, so Xcode is not needed on the target Mac. Public distribution requires Developer ID signing and notarization.
 
+After dragging `PomodoroBar` to Applications, open it to start a guided setup. Choose **Install Pomodoro** to open the standard macOS installer, which configures the timer, notifier, background services, and detected CLI integrations. The setup checks for Python 3.11 or later and links to its macOS installer when it is missing; no Terminal commands are needed.
+
 Ensure `~/.local/bin` is on your shell's `PATH`:
 
 ```bash
