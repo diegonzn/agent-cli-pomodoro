@@ -116,8 +116,8 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let twentyFiveMinuteSessions = entry.count - fiftyMinuteSessions
         guard (0...entry.count).contains(fiftyMinuteSessions) else { return nil }
         var parts: [String] = []
-        if twentyFiveMinuteSessions > 0 { parts.append("\(twentyFiveMinuteSessions)×25 min") }
-        if fiftyMinuteSessions > 0 { parts.append("\(fiftyMinuteSessions)×50 min") }
+        if twentyFiveMinuteSessions > 0 { parts.append("\(twentyFiveMinuteSessions)×25m") }
+        if fiftyMinuteSessions > 0 { parts.append("\(fiftyMinuteSessions)×50m") }
         return parts.joined(separator: " + ")
     }
 
@@ -224,8 +224,11 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(disabledHeader(statusText))
         menu.addItem(.separator())
 
-        let todayMix = focusMix(for: todayEntry).map { "; \($0)" } ?? ""
-        menu.addItem(disabledHeader("Today: \(todayEntry.count) focus sessions (\(todayEntry.minutes) min\(todayMix))"))
+        let todayNoun = todayEntry.count == 1 ? "session" : "sessions"
+        menu.addItem(disabledHeader("Today: \(todayEntry.count) \(todayNoun) · \(todayEntry.minutes) min"))
+        if let todayMix = focusMix(for: todayEntry) {
+            menu.addItem(disabledHeader(todayMix))
+        }
 
         let recentDays = history.keys
             .filter { $0 != today && (history[$0]?.count ?? 0) > 0 }
@@ -233,8 +236,8 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .prefix(6)
         for day in recentDays {
             if let entry = history[day] {
-                let mix = focusMix(for: entry).map { "; \($0)" } ?? ""
-                menu.addItem(disabledHeader("\(day)  ·  \(entry.count) (\(entry.minutes) min\(mix))"))
+                let noun = entry.count == 1 ? "session" : "sessions"
+                menu.addItem(disabledHeader("\(day)  ·  \(entry.count) \(noun) · \(entry.minutes)m"))
             }
         }
         menu.addItem(.separator())
