@@ -128,6 +128,23 @@ def record_history(events):
     write_json(HISTORY, history)
 
 
+def focus_mix(count, minutes):
+    """Infer 25- and 50-minute session counts from the stored aggregate."""
+    extra_minutes = minutes - 25 * count
+    if count <= 0 or extra_minutes < 0 or extra_minutes % 25:
+        return None
+    fifty_minute_sessions = extra_minutes // 25
+    twentyfive_minute_sessions = count - fifty_minute_sessions
+    if not 0 <= fifty_minute_sessions <= count:
+        return None
+    parts = []
+    if twentyfive_minute_sessions:
+        parts.append(f"{twentyfive_minute_sessions}×25 min")
+    if fifty_minute_sessions:
+        parts.append(f"{fifty_minute_sessions}×50 min")
+    return " + ".join(parts)
+
+
 def format_history(days=14, now=None):
     now = time.time() if now is None else now
     history = load_history()
@@ -135,8 +152,9 @@ def format_history(days=14, now=None):
     today_entry = history.get(today) if isinstance(history.get(today), dict) else {}
     today_count = int(today_entry.get("count", 0))
     today_minutes = int(today_entry.get("minutes", 0))
-    today_label = "pomodoro" if today_count == 1 else "pomodoros"
-    lines = [f"Today ({today}): {today_count} {today_label} ({today_minutes} min)"]
+    today_mix = focus_mix(today_count, today_minutes)
+    today_detail = f"; {today_mix}" if today_mix else ""
+    lines = [f"Today ({today}): {today_count} focus sessions ({today_minutes} min{today_detail})"]
     cutoff = (datetime.fromtimestamp(now).date() - timedelta(days=max(1, days) - 1)).strftime("%Y-%m-%d")
     rows = []
     for day in sorted(history.keys(), reverse=True):
@@ -149,16 +167,18 @@ def format_history(days=14, now=None):
         if count <= 0:
             continue
         minutes = int(entry.get("minutes", 0))
-        rows.append((day, count, minutes))
+        mix = focus_mix(count, minutes)
+        detail = f"; {mix}" if mix else ""
+        rows.append((day, count, minutes, detail))
     if not rows:
-        lines.append("No completed pomodoros recorded in this period.")
+        lines.append("No completed focus sessions recorded in this period.")
         return "\n".join(lines)
-    max_count = max(count for _, count, _ in rows)
+    max_count = max(count for _, count, _, _ in rows)
     lines.append("")
-    for day, count, minutes in rows:
+    for day, count, minutes, detail in rows:
         bar_len = min(max_count, count, 20)
         bar = "🍅" * bar_len if max_count <= 8 else "█" * bar_len
-        lines.append(f"{day}  {count:>2}  ({minutes:>3} min)  {bar}")
+        lines.append(f"{day}  {count:>2}  ({minutes:>3} min{detail})  {bar}")
     return "\n".join(lines)
 
 

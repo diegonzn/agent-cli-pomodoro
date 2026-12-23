@@ -109,6 +109,18 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return history
     }
 
+    private func focusMix(for entry: HistoryEntry) -> String? {
+        let extraMinutes = entry.minutes - 25 * entry.count
+        guard entry.count > 0, extraMinutes >= 0, extraMinutes.isMultiple(of: 25) else { return nil }
+        let fiftyMinuteSessions = extraMinutes / 25
+        let twentyFiveMinuteSessions = entry.count - fiftyMinuteSessions
+        guard (0...entry.count).contains(fiftyMinuteSessions) else { return nil }
+        var parts: [String] = []
+        if twentyFiveMinuteSessions > 0 { parts.append("\(twentyFiveMinuteSessions)×25 min") }
+        if fiftyMinuteSessions > 0 { parts.append("\(fiftyMinuteSessions)×50 min") }
+        return parts.joined(separator: " + ")
+    }
+
     private func remainingSeconds(for state: TimerState, now: Double) -> Int {
         if let paused = state.paused {
             return max(0, Int(ceil(paused)))
@@ -212,8 +224,8 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(disabledHeader(statusText))
         menu.addItem(.separator())
 
-        let noun = todayEntry.count == 1 ? "pomodoro" : "pomodoros"
-        menu.addItem(disabledHeader("Today: \(todayEntry.count) \(noun) (\(todayEntry.minutes) min)"))
+        let todayMix = focusMix(for: todayEntry).map { "; \($0)" } ?? ""
+        menu.addItem(disabledHeader("Today: \(todayEntry.count) focus sessions (\(todayEntry.minutes) min\(todayMix))"))
 
         let recentDays = history.keys
             .filter { $0 != today && (history[$0]?.count ?? 0) > 0 }
@@ -221,7 +233,8 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .prefix(6)
         for day in recentDays {
             if let entry = history[day] {
-                menu.addItem(disabledHeader("\(day)  ·  \(entry.count) (\(entry.minutes) min)"))
+                let mix = focusMix(for: entry).map { "; \($0)" } ?? ""
+                menu.addItem(disabledHeader("\(day)  ·  \(entry.count) (\(entry.minutes) min\(mix))"))
             }
         }
         menu.addItem(.separator())

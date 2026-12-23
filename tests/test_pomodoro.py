@@ -109,12 +109,25 @@ class PomodoroTests(unittest.TestCase):
             ("2026-12-23", 25),
         ])
         output = self.mod.format_history(days=7, now=ts(2026, 12, 23, 12))
-        self.assertIn("Today (2026-12-23): 2 pomodoros (75 min)", output)
-        self.assertIn("2026-12-22   1  ( 50 min)", output)
+        self.assertIn(
+            "Today (2026-12-23): 2 focus sessions (75 min; 1×25 min + 1×50 min)", output)
+        self.assertIn("(75 min; 1×25 min + 1×50 min)", output)
+        self.assertIn("2026-12-22   1  ( 50 min; 1×50 min)", output)
 
         # Even if state resets, history remains untouched.
         self.mod.save(self.mod.initial(50, day="2026-12-23"))
         self.assertEqual(self.mod.load_history()["2026-12-23"], {"count": 2, "minutes": 75})
+
+    def test_history_shows_mode_mix_for_five_sessions(self):
+        self.mod.record_history([
+            ("2026-12-23", 25),
+            ("2026-12-23", 25),
+            ("2026-12-23", 50),
+            ("2026-12-23", 50),
+            ("2026-12-23", 50),
+        ])
+        output = self.mod.format_history(days=1, now=ts(2026, 12, 23, 12))
+        self.assertIn("Today (2026-12-23): 5 focus sessions (200 min; 2×25 min + 3×50 min)", output)
 
     def test_alarm_files_isolate_test_from_real(self):
         real = self.mod.alarm_files("continue")
