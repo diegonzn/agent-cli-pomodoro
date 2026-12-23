@@ -34,6 +34,7 @@ A shared Pomodoro timer and unified statusline for AI coding CLIs, including Cla
 - 🤖 One persistent timer across all integrated CLI sessions on the same Mac.
 - 📊 Context usage, compaction count, active model, reasoning effort, and Git branch in the statusline.
 - 🔔 Native macOS notifications and an audible alarm at the end of focus and rest.
+- 🧭 Optional menu bar countdown showing today's completed count and recent daily history.
 - 🖥️ A centered alarm panel with a live countdown and intuitive controls.
 
 <img src="tomato-alarm.png" alt="Exploding tomato alarm icon" width="112">
@@ -97,6 +98,7 @@ A mode change during an active interval takes effect with the next Pomodoro.
 | --- | --- |
 | `pomodoro.py` | Shared timer, commands, menu, and alarm |
 | `PomodoroNotifier.swift` | Native notification application and alarm panel |
+| `PomodoroMenuBar.swift` | macOS menu bar item showing countdown, daily history, and quick controls |
 | `tomato-alarm.png` | Source illustration |
 | `tomato-alarm.icns` | macOS application icon |
 | `statusline-command.sh` | Claude Code and agy statusline adapter |
