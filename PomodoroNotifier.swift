@@ -96,7 +96,7 @@ final class PomodoroNotifier: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
     private func showPanel(message: String) {
         let window = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 436, height: 392),
+            contentRect: NSRect(x: 0, y: 0, width: 436, height: 372),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -166,21 +166,7 @@ final class PomodoroNotifier: NSObject, NSApplicationDelegate, NSWindowDelegate,
         proceed.bezelStyle = .rounded
         proceed.controlSize = .large
         proceed.keyEquivalent = "\r"
-        func actionColumn(_ button: NSButton, detail: String) -> NSStackView {
-            let hint = NSTextField(labelWithString: detail)
-            hint.font = .systemFont(ofSize: 12)
-            hint.textColor = .secondaryLabelColor
-            hint.alignment = .center
-            let column = NSStackView(views: [button, hint])
-            column.orientation = .vertical
-            column.alignment = .centerX
-            column.spacing = 4
-            button.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
-            return column
-        }
-        let muteColumn = actionColumn(silence, detail: "Keep this window open")
-        let proceedColumn = actionColumn(proceed, detail: resumeWork ? "Begin focus and close" : (testAlarm ? "Timer keeps running" : "Break keeps running"))
-        let buttons = NSStackView(views: [muteColumn, proceedColumn])
+        let buttons = NSStackView(views: [silence, proceed])
         buttons.orientation = .horizontal
         buttons.alignment = .centerY
         buttons.distribution = .fillEqually
