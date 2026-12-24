@@ -25,7 +25,7 @@ Requires macOS Ventura or later and Python 3.11 or later. A prebuilt installer i
 2. Open the app, click **Install Pomodoro**, and follow the macOS installer.
 3. Click the tomato in the menu bar to start a focus session.
 
-The installer sets up the shared timer and statuslines for any supported CLIs it detects. Open a new terminal session to see the statusline. The Codex integration requires [Codex CLI 0.171.0](https://github.com/openai/codex/releases/tag/rust-v0.171.0) or later.
+The installer sets up the shared timer and statuslines for any supported CLIs it detects. Open a new terminal session to see the statusline.
 
 <details>
 <summary>Install from source or build the installer</summary>
@@ -66,7 +66,7 @@ third-party application icons.
 
 ## Terminal integrations
 
-Run `pomodoro` for terminal controls and `pomodoro --help` for the command list.
+The Codex statusline requires Codex CLI 0.171.0 or later. Run `pomodoro` for terminal controls and `pomodoro --help` for the command list.
 
 ```text
 🌿 main  ✨ 6.3-Astra  🧠 high  📊 █░░░░░░░░░ 12%  🗜 0  🍅 32:15 · 2/4
@@ -88,7 +88,7 @@ Run `pomodoro` for terminal controls and `pomodoro --help` for the command list.
 
 ### Terminal demo
 
-[Watch the terminal demo](demo/pomodoro_demo.gif)
+![Terminal demo showing Codex and Claude Code sharing a Pomodoro timer](demo/pomodoro_demo.gif)
 
 <img src="tomato-alarm.png" alt="Original exploding tomato illustration" width="112">
 
