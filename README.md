@@ -2,7 +2,7 @@
 
 Agent CLI Pomodoro helps you build more productive work habits while coding with AI agents. Set aside time for focused work, track your focus sessions and CLI activity across projects, and take regular breaks so you can come back ready to focus again. The timer and activity dashboard live in your macOS menu bar.
 
-[Install from source](#installation) · [Explore the dashboard](#activity-dashboard) · [Terminal integrations](#terminal-integrations)
+[Get the macOS installer](#installation) · [Explore the dashboard](#activity-dashboard) · [Terminal integrations](#terminal-integrations)
 
 <img src="demo/activity-panel.png" alt="Compact macOS panel showing a running focus timer and seven days of activity" width="340"> <img src="demo/break-panel.png" alt="Break view showing a sleepy coffee cup and the remaining break time" width="340">
 
@@ -23,7 +23,9 @@ Agent CLI Pomodoro helps you build more productive work habits while coding with
 
 ## Installation
 
-Clone the repository and run the installer:
+**Download:** A prebuilt installer is not yet available on GitHub. You can install from source now or [build the `.dmg` and `.pkg`](#universal-installer-package).
+
+To install from source, clone the repository and run:
 
 ```bash
 git clone https://github.com/diegonzn/agent-cli-pomodoro.git
