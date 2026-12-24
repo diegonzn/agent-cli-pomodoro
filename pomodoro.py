@@ -16,6 +16,7 @@ import tempfile
 import time
 import uuid
 import wave
+from urllib.parse import urlencode
 
 STATE = Path(os.environ.get("POMODORO_STATE_PATH", str(
     Path.home() / ".local/share/pomodoro/state.json")))
@@ -24,7 +25,7 @@ MODES = {25: (25 * 60, 5 * 60), 50: (50 * 60, 10 * 60)}
 DEFAULT_MODE = 50
 LONG_BREAK = 30 * 60
 SET_SIZE = 4
-TOMATO_ICON = Path.home() / ".local/share/pomodoro/tomato-alarm.icns"
+TOMATO_ICON = Path.home() / ".local/share/pomodoro/tomato-focus.icns"
 NOTIFIER_APP = Path.home() / "Applications/Pomodoro.app"
 
 
@@ -55,6 +56,7 @@ def load():
 def reset_for_new_day(state, today):
     state.update(phase="ready", completed=0, deadline=None, paused=None,
                  cycle_mode=state["mode"], day=today)
+    state.pop("break_finished", None)
 
 
 def advance(state, now):
@@ -85,6 +87,7 @@ def advance(state, now):
             state["completed"] = 0
         state["phase"] = "ready"
         state["deadline"] = None
+        state["break_finished"] = True
         messages = ["Break finished. Start when you're ready."]
 
     if saved_day != today and (state["phase"] == "ready" or now >= (state["deadline"] or 0)):
@@ -198,7 +201,7 @@ def display(state, now):
     return f"{icon} {minutes:02}:{seconds:02} · {index}/{SET_SIZE}{pause}"
 
 
-def play_sound(message, stop_file, native_popup=False):
+def play_sound(message, stop_file, has_reminder=False):
     # A repeating two-tone digital alarm, with short ramps to avoid clicks.
     sample_rate = 22_050
     samples = array("h")
@@ -222,8 +225,8 @@ def play_sound(message, stop_file, native_popup=False):
             audio.setframerate(sample_rate)
             audio.writeframes(samples.tobytes())
         dialog = None
-        if not native_popup:
-            icon_file = TOMATO_ICON if TOMATO_ICON.exists() else Path(__file__).with_name("tomato-alarm.icns")
+        if not has_reminder:
+            icon_file = TOMATO_ICON if TOMATO_ICON.exists() else Path(__file__).with_name("tomato-focus.icns")
             icon = f'with icon (POSIX file "{icon_file}")' if icon_file.exists() else "with icon note"
             dialog = subprocess.Popen(
                 ["/usr/bin/osascript", "-e",
@@ -284,6 +287,39 @@ def acquire_alarm_lock(lock, preempt=False, timeout=3.0):
     return False
 
 
+def activity_panel_visible():
+    # The panel holds this lock only while shown. The OS releases it on exit.
+    try:
+        with STATE.with_suffix(".panel-lock").open("rb") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+    except OSError:
+        pass
+    return False
+
+
+def show_return_panel(timeout=2.0):
+    until = time.monotonic() + timeout
+    query = urlencode({"state": str(STATE.resolve()), "expires": time.time() + timeout})
+    try:
+        result = subprocess.run(
+            ["/usr/bin/open", "-g", "-b", "io.github.diegonzn.agent-cli-pomodoro.menubar",
+             f"agent-cli-pomodoro://return-to-focus?{query}"],
+            capture_output=True, check=False, timeout=timeout,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if result.returncode != 0:
+        return False
+    while time.monotonic() < until:
+        if activity_panel_visible():
+            return True
+        time.sleep(0.05)
+    return False
+
+
 def notify(message, action="continue"):
     STATE.parent.mkdir(parents=True, exist_ok=True)
     stop_file, active_file, notice = alarm_files(action)
@@ -295,19 +331,21 @@ def notify(message, action="continue"):
         try:
             notice.write_text(token)
             active_file.write_text(token)
-            native_popup = False
-            if NOTIFIER_APP.exists():
+            has_reminder = action != "test" and activity_panel_visible()
+            if action == "resume" and not has_reminder:
+                has_reminder = show_return_panel()
+            if not has_reminder and NOTIFIER_APP.exists():
                 try:
                     result = subprocess.run([
                         "/usr/bin/open", "-n", "-a", str(NOTIFIER_APP), "--args",
                         message, str(stop_file), str(notice), token, action,
                         str(Path(__file__).resolve()), str(STATE.resolve()),
                     ], check=False, timeout=3)
-                    native_popup = result.returncode == 0
+                    has_reminder = result.returncode == 0
                 except subprocess.TimeoutExpired:
                     pass
             try:
-                if not native_popup:
+                if not has_reminder:
                     subprocess.run(
                         ["/usr/bin/osascript", "-e",
                          f'display notification {json.dumps(message + " Run pomodoro silence to stop the alarm.")} with title "🍅 Pomodoro"'],
@@ -316,7 +354,7 @@ def notify(message, action="continue"):
             except subprocess.TimeoutExpired:
                 pass
             if not stop_file.exists():
-                play_sound(message, stop_file, native_popup)
+                play_sound(message, stop_file, has_reminder)
         finally:
             try:
                 if active_file.exists() and active_file.read_text() == token:
@@ -360,10 +398,14 @@ def menu():
             "2": ("silence", "Stop alarm"),
             "3": ("history", "Daily history"),
             "4": ("settings", "Settings"),
+            "5": ("activity", "Activity dashboard"),
             "0": (None, "Exit"),
         })
         if selected == "history":
             print(f"\n{format_history(now=now)}")
+            continue
+        if selected == "activity":
+            open_activity()
             continue
         if selected != "settings":
             return selected
@@ -379,13 +421,46 @@ def menu():
             return selected
 
 
+def open_activity(open_window=True, browser=False):
+    if open_window and not browser:
+        try:
+            result = subprocess.run(
+                ["open", "-b", "io.github.diegonzn.agent-cli-pomodoro.menubar",
+                 "agent-cli-pomodoro://activity"],
+                capture_output=True, check=False,
+            )
+            if result.returncode == 0:
+                return
+        except OSError:
+            pass
+    source = Path(__file__).resolve().parent
+    if not (source / "activity.py").is_file():
+        source = Path.home() / ".local/share/pomodoro"
+    sys.path.insert(0, str(source))
+    from activity import dashboard
+    try:
+        STATE.parent.mkdir(parents=True, exist_ok=True)
+        with STATE.with_suffix(".activity-lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            output = dashboard(Path.home(), STATE.parent, load_history(), source / "activity-template.html")
+        print(output)
+        if open_window:
+            subprocess.run(["open", str(output)], check=True)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"Could not open activity dashboard: {error}") from error
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", nargs="?", default="menu" if sys.stdin.isatty() else "status",
                         choices=["start", "pause", "resume", "reset", "status", "menu",
-                                 "classic", "extended", "sound", "silence", "history", "tick"])
+                                 "classic", "extended", "sound", "silence", "history", "activity", "tick"])
     parser.add_argument("--days", type=int, default=14,
                         help="Number of days to show with the history command.")
+    parser.add_argument("--no-open", action="store_true",
+                        help="Generate the activity report without opening a window.")
+    parser.add_argument("--browser", action="store_true",
+                        help="Open the activity report in the default browser.")
     args = parser.parse_args()
     command = args.command
     if command == "menu":
@@ -394,6 +469,9 @@ def main():
             return
     if command == "history":
         print(format_history(days=args.days))
+        return
+    if command == "activity":
+        open_activity(open_window=not args.no_open, browser=args.browser)
         return
     if command == "sound":
         notify("This is a test alarm.", action="test")
@@ -424,6 +502,9 @@ def main():
             mode = state["mode"]
             state.update(phase="focus", deadline=now + MODES[mode][0], paused=None,
                          cycle_mode=mode, day=local_day(now))
+            state.pop("break_finished", None)
+            if STATE.with_suffix(".alarm-active").exists():
+                STATE.with_suffix(".alarm-stop").touch()
             STATE.with_suffix(".notice").unlink(missing_ok=True)
             messages = []
         elif command == "pause" and state["deadline"] is not None and state["paused"] is None:

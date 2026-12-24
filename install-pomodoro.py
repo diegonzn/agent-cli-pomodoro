@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 
 SOURCE = Path(__file__).resolve().parent
@@ -22,14 +23,21 @@ MENUBAR_LABEL = "io.github.diegonzn.agent-cli-pomodoro.menubar"
 NOTIFIER_ID = "io.github.diegonzn.agent-cli-pomodoro.notifier"
 MENUBAR_ID = "io.github.diegonzn.agent-cli-pomodoro.menubar"
 SERVER = "agent-cli-pomodoro"
+MENUBAR_EXTRA_SOURCES = (
+    "ActivityPanelController.swift",
+    "ActivityReport.swift",
+    "ActivityDashboard.swift",
+    "ActivityCharts.swift",
+    "TimerPanelControls.swift",
+)
 
 
 def write(target, content, mode=None):
-    """Back up the original once and replace it atomically."""
+    """Back up the original once and return whether the file changed."""
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists():
         if target.read_bytes() == content:
-            return
+            return False
         backup = target.with_name(target.name + ".bak-pomodoro")
         if not backup.exists():
             shutil.copy2(target, backup)
@@ -40,14 +48,26 @@ def write(target, content, mode=None):
         temporary = Path(stream.name)
     temporary.chmod(mode or 0o600)
     temporary.replace(target)
+    return True
+
+
+def app_build_hash(source, icon, extra_resources=(), architectures=(), extra_sources=()):
+    digest = hashlib.sha256(source.read_bytes() + icon.read_bytes())
+    for additional_source in extra_sources:
+        digest.update(b"\0source\0" + additional_source.name.encode() + b"\0")
+        digest.update(additional_source.read_bytes())
+    for resource in extra_resources:
+        digest.update(resource.read_bytes())
+    if architectures:
+        digest.update(b"\0architectures\0")
+        digest.update("\0".join(sorted(architectures)).encode())
+    return digest.hexdigest()
 
 
 def build_app_bundle(app, source, icon, bundle_id, display_name, executable_name,
-                     allow_known_exec=False, extra_resources=()):
-    digest = hashlib.sha256(source.read_bytes() + icon.read_bytes())
-    for resource in extra_resources:
-        digest.update(resource.read_bytes())
-    build = digest.hexdigest()
+                     allow_known_exec=False, extra_resources=(), architectures=(),
+                     extra_sources=()):
+    build = app_build_hash(source, icon, extra_resources, architectures, extra_sources)
     if app.exists():
         info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
         known_app = (allow_known_exec
@@ -69,7 +89,7 @@ def build_app_bundle(app, source, icon, bundle_id, display_name, executable_name
         shutil.copyfile(icon, resources / icon.name)
         for resource in extra_resources:
             shutil.copyfile(resource, resources / resource.name)
-        (contents / "Info.plist").write_bytes(plistlib.dumps({
+        info = {
             "CFBundleIdentifier": bundle_id,
             "CFBundleName": display_name,
             "CFBundleDisplayName": display_name,
@@ -80,11 +100,38 @@ def build_app_bundle(app, source, icon, bundle_id, display_name, executable_name
             "CFBundleShortVersionString": "1.0",
             "LSUIElement": True,
             "PomodoroBuildHash": build,
-        }))
-        subprocess.run([
-            "/usr/bin/xcrun", "swiftc", "-module-cache-path", str(staging / "module-cache"),
-            str(source), "-o", str(binaries / executable_name),
-        ], check=True)
+        }
+        if bundle_id == MENUBAR_ID:
+            info["CFBundleURLTypes"] = [{
+                "CFBundleURLName": MENUBAR_ID,
+                "CFBundleURLSchemes": ["agent-cli-pomodoro"],
+            }]
+        (contents / "Info.plist").write_bytes(plistlib.dumps(info))
+        executable = binaries / executable_name
+        source_paths = [str(source), *(str(path) for path in extra_sources)]
+        if architectures:
+            slices = []
+            for architecture in architectures:
+                slice_path = binaries / f"{executable_name}-{architecture}"
+                subprocess.run([
+                    "/usr/bin/xcrun", "swiftc",
+                    "-module-cache-path", str(staging / f"module-cache-{architecture}"),
+                    "-target", f"{architecture}-apple-macosx13.0",
+                    *source_paths, "-o", str(slice_path),
+                ], check=True)
+                slices.append(str(slice_path))
+            subprocess.run([
+                "/usr/bin/xcrun", "lipo", "-create", *slices,
+                "-output", str(executable),
+            ], check=True)
+            for slice_path in slices:
+                Path(slice_path).unlink()
+        else:
+            subprocess.run([
+                "/usr/bin/xcrun", "swiftc",
+                "-module-cache-path", str(staging / "module-cache"),
+                *source_paths, "-o", str(executable),
+            ], check=True)
         subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", str(candidate)], check=True)
         subprocess.run(["/usr/bin/codesign", "--verify", str(candidate)], check=True)
         previous = staging / "previous.app"
@@ -99,28 +146,81 @@ def build_app_bundle(app, source, icon, bundle_id, display_name, executable_name
     return app, True
 
 
-def install_notifier(home):
+def install_prebuilt_app_bundle(app, prebuilt, source, icon, bundle_id, executable_name,
+                                extra_resources=(), allow_known_exec=False, architectures=(),
+                                extra_sources=()):
+    build = app_build_hash(source, icon, extra_resources, architectures, extra_sources)
+    try:
+        info = plistlib.loads((prebuilt / "Contents/Info.plist").read_bytes())
+    except (OSError, ValueError, plistlib.InvalidFileException) as error:
+        raise SystemExit(f"Invalid prebuilt app bundle at {prebuilt}: {error}") from error
+    if (info.get("CFBundleIdentifier") != bundle_id
+            or info.get("CFBundleExecutable") != executable_name
+            or info.get("PomodoroBuildHash") != build):
+        raise SystemExit(f"Prebuilt app bundle does not match its source: {prebuilt}")
+    if app.exists():
+        try:
+            current = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        except (OSError, ValueError, plistlib.InvalidFileException) as error:
+            raise SystemExit(f"Invalid existing app bundle at {app}: {error}") from error
+        known_app = (allow_known_exec
+                     and current.get("CFBundleExecutable") == executable_name
+                     and isinstance(current.get("PomodoroBuildHash"), str))
+        if current.get("CFBundleIdentifier") != bundle_id and not known_app:
+            raise SystemExit(f"A different app already exists at {app}")
+        if current.get("PomodoroBuildHash") == build:
+            return app, False
+    app.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=app.parent) as directory:
+        candidate = Path(directory) / app.name
+        shutil.copytree(prebuilt, candidate, copy_function=shutil.copy2)
+        previous = Path(directory) / "previous.app"
+        if app.exists():
+            app.rename(previous)
+        try:
+            candidate.rename(app)
+        except OSError:
+            if previous.exists():
+                previous.rename(app)
+            raise
+    return app, True
+
+
+def install_notifier(home, prebuilt_apps=None):
+    app = home / "Applications/Pomodoro.app"
+    source = SOURCE / "PomodoroNotifier.swift"
+    icon = SOURCE / "tomato-focus.icns"
+    if prebuilt_apps is not None:
+        app, _ = install_prebuilt_app_bundle(
+            app, prebuilt_apps / "Pomodoro.app", source, icon, NOTIFIER_ID,
+            "PomodoroNotifier", allow_known_exec=True,
+            architectures=("arm64", "x86_64"),
+        )
+        return app
     app, _ = build_app_bundle(
-        home / "Applications/Pomodoro.app",
-        SOURCE / "PomodoroNotifier.swift",
-        SOURCE / "tomato-alarm.icns",
-        NOTIFIER_ID,
-        "Pomodoro",
-        "PomodoroNotifier",
+        app, source, icon, NOTIFIER_ID, "Pomodoro", "PomodoroNotifier",
         allow_known_exec=True,
     )
     return app
 
 
-def install_menubar(home):
+def install_menubar(home, prebuilt_apps=None, applications_dir=None):
+    applications_dir = applications_dir or home / "Applications"
+    app = applications_dir / "PomodoroBar.app"
+    source = SOURCE / "PomodoroMenuBar.swift"
+    extra_sources = tuple(SOURCE / name for name in MENUBAR_EXTRA_SOURCES)
+    icon = SOURCE / "tomato-focus.icns"
+    extra_resources = (SOURCE / "tomato-menubar.png",)
+    if prebuilt_apps is not None:
+        return install_prebuilt_app_bundle(
+            app, prebuilt_apps / "PomodoroBar.app", source, icon, MENUBAR_ID,
+            "PomodoroMenuBar", extra_resources=extra_resources,
+            architectures=("arm64", "x86_64"),
+            extra_sources=extra_sources,
+        )
     return build_app_bundle(
-        home / "Applications/PomodoroBar.app",
-        SOURCE / "PomodoroMenuBar.swift",
-        SOURCE / "tomato-alarm.icns",
-        MENUBAR_ID,
-        "PomodoroBar",
-        "PomodoroMenuBar",
-        extra_resources=(SOURCE / "tomato-menubar.png",),
+        app, source, icon, MENUBAR_ID, "PomodoroBar", "PomodoroMenuBar",
+        extra_resources=extra_resources, extra_sources=extra_sources,
     )
 
 
@@ -192,13 +292,22 @@ def codex_config(profile):
     return path, updated, target
 
 
+def cli_is_installed(home, command):
+    if shutil.which(command):
+        return True
+    # Package installation runs outside the user's interactive shell, so npm
+    # executables installed by NVM may not be present on PATH.
+    return any(path.is_file() and os.access(path, os.X_OK)
+               for path in home.glob(f".nvm/versions/node/*/bin/{command}"))
+
+
 def discover_codex(home, explicit):
     profiles = set(explicit)
     active_home = os.environ.get("CODEX_HOME")
     if active_home:
         profiles.add(Path(active_home).expanduser())
     default = home / ".codex"
-    if default.exists() or shutil.which("codex"):
+    if default.exists() or cli_is_installed(home, "codex"):
         profiles.add(default)
     # Upgrade already integrated profiles without requiring their names in the installer.
     for path in home.glob(".codex-*/config.toml"):
@@ -227,7 +336,7 @@ def shell_config(path, shell_footer, cli):
     return (json.dumps(settings, ensure_ascii=False, indent=2) + "\n").encode()
 
 
-def install(home, codex_homes=()):
+def install(home, codex_homes=(), prebuilt_apps=None, applications_dir=None):
     executable = home / ".local/bin/pomodoro"
     shell_footer = home / ".local/share/pomodoro/statusline-command.sh"
     claude_settings = home / ".claude/settings.json"
@@ -236,15 +345,19 @@ def install(home, codex_homes=()):
     configs = [codex_config(profile) for profile in discover_codex(home, codex_homes)]
     shell_configs = [(path, shell_config(path, shell_footer, cli))
                      for path, cli in ((claude_settings, "claude"), (agy_settings, "agy"))
-                     if path.parent.exists() or shutil.which(cli)]
+                     if path.parent.exists() or cli_is_installed(home, cli)]
 
-    install_notifier(home)
-    menubar_app, menubar_updated = install_menubar(home)
+    install_notifier(home, prebuilt_apps)
+    menubar_app, menubar_updated = install_menubar(home, prebuilt_apps, applications_dir)
     timer_source = (SOURCE / "pomodoro.py").read_text()
     timer_source = re.sub(r"^#!.*\n", f"#!{PYTHON}\n", timer_source, count=1)
     write(executable, timer_source.encode(), 0o755)
-    write(home / ".local/share/pomodoro/tomato-alarm.icns",
-          (SOURCE / "tomato-alarm.icns").read_bytes(), 0o644)
+    for name in ("activity.py", "activity-template.html", "tomato-focus.png"):
+        write(home / ".local/share/pomodoro" / name, (SOURCE / name).read_bytes())
+    write(home / ".local/share/pomodoro/codex-profiles.json",
+          json.dumps([str(path.parent) for path, _, _ in configs]).encode(), 0o600)
+    write(home / ".local/share/pomodoro/tomato-focus.icns",
+          (SOURCE / "tomato-focus.icns").read_bytes(), 0o644)
     write(shell_footer, (SOURCE / "statusline-command.sh").read_bytes())
     for path, config, target in configs:
         write(target, (SOURCE / "context-footer.py").read_bytes())
@@ -260,7 +373,7 @@ def install(home, codex_homes=()):
     }))
     state_path = home / ".local/share/pomodoro/state.json"
     menubar_agent = home / "Library/LaunchAgents" / f"{MENUBAR_LABEL}.plist"
-    write(menubar_agent, plistlib.dumps({
+    menubar_agent_updated = write(menubar_agent, plistlib.dumps({
         "Label": MENUBAR_LABEL,
         "ProgramArguments": [
             str(menubar_app / "Contents/MacOS/PomodoroMenuBar"),
@@ -269,7 +382,10 @@ def install(home, codex_homes=()):
         ],
         "RunAtLoad": True,
     }))
-    return agent, menubar_agent, menubar_updated
+    menubar_info = plistlib.loads((menubar_app / "Contents/Info.plist").read_bytes())
+    installation_updated = write(state_path.with_name("menubar-build"),
+                                 menubar_info["PomodoroBuildHash"].encode())
+    return agent, menubar_agent, menubar_updated or menubar_agent_updated or installation_updated
 
 
 def activate_agent(agent, home):
@@ -313,19 +429,35 @@ def activate_menubar(menubar_agent, updated):
     service = f"{domain}/{MENUBAR_LABEL}"
     loaded = subprocess.run(["launchctl", "print", service], capture_output=True).returncode == 0
     if loaded and updated:
-        subprocess.run(["launchctl", "bootout", service], check=False)
+        subprocess.run(["launchctl", "bootout", service], check=True)
         loaded = False
     if not loaded:
-        subprocess.run(["launchctl", "bootstrap", domain, str(menubar_agent)], check=True)
+        # launchd can still be removing the previous job immediately after bootout.
+        command = ["launchctl", "bootstrap", domain, str(menubar_agent)]
+        for delay in (0, 0.5, 1, 2):
+            if delay:
+                time.sleep(delay)
+            result = subprocess.run(command, capture_output=True, text=True)
+            if result.returncode == 0:
+                return
+            if subprocess.run(["launchctl", "print", service], capture_output=True).returncode == 0:
+                return
+        raise subprocess.CalledProcessError(result.returncode, command,
+                                            output=result.stdout, stderr=result.stderr)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--codex-home", action="append", type=Path, default=[],
                         help="Additional Codex configuration directory (repeatable).")
+    parser.add_argument("--prebuilt-apps", type=Path,
+                        help="Install matching prebuilt apps from this directory.")
+    parser.add_argument("--applications-dir", type=Path,
+                        help="Install or reuse the menu bar app in this Applications directory.")
     args = parser.parse_args()
     home = Path.home()
-    agent, menubar_agent, menubar_updated = install(home, args.codex_home)
+    agent, menubar_agent, menubar_updated = install(
+        home, args.codex_home, args.prebuilt_apps, args.applications_dir)
     activate_agent(agent, home)
     activate_menubar(menubar_agent, menubar_updated)
     print("Pomodoro installed. Run 'pomodoro' to open the menu or 'pomodoro start' to begin a focus session.")

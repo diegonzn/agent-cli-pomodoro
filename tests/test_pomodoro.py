@@ -1,12 +1,14 @@
 # Copyright (C) 2026 Diego Nunez Necochea (diegon)
 # SPDX-License-Identifier: GPL-3.0-only
 import importlib.util
+import fcntl
 import json
 import os
 from datetime import datetime
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 def load_module(state_path):
@@ -31,6 +33,61 @@ class PomodoroTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
         os.environ.pop("POMODORO_STATE_PATH", None)
+
+    def test_visible_panel_replaces_reminder_but_keeps_alarm(self):
+        notifier = self.state_path.with_name("Pomodoro.app")
+        notifier.mkdir()
+        with self.state_path.with_suffix(".panel-lock").open("w") as lock, \
+                patch.object(self.mod, "NOTIFIER_APP", notifier), \
+                patch.object(self.mod.subprocess, "run") as run, \
+                patch.object(self.mod, "play_sound") as sound:
+            run.return_value.returncode = 0
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.mod.notify("Time for a break")
+            run.assert_not_called()
+            sound.assert_called_once_with("Time for a break",
+                                          self.state_path.with_suffix(".alarm-stop"), True)
+
+            self.mod.notify("Test alarm", action="test")
+            self.assertEqual(run.call_args.args[0][0], "/usr/bin/open")
+            run.reset_mock()
+
+            fcntl.flock(lock, fcntl.LOCK_UN)
+            self.mod.notify("Time for a break")
+            self.assertEqual(run.call_args.args[0][0], "/usr/bin/open")
+
+    def test_break_end_opens_panel_and_falls_back_if_it_does_not_respond(self):
+        notifier = self.state_path.with_name("Pomodoro.app")
+        notifier.mkdir()
+        for responds in (True, False):
+            with self.subTest(responds=responds), \
+                    patch.object(self.mod, "NOTIFIER_APP", notifier), \
+                    patch.object(self.mod, "activity_panel_visible", return_value=False), \
+                    patch.object(self.mod, "show_return_panel", return_value=responds) as show, \
+                    patch.object(self.mod.subprocess, "run") as run, \
+                    patch.object(self.mod, "play_sound"):
+                run.return_value.returncode = 0
+                self.mod.notify("Break finished", action="resume")
+                show.assert_called_once_with()
+                if responds:
+                    run.assert_not_called()
+                else:
+                    self.assertEqual(run.call_args.args[0][1:4], ["-n", "-a", str(notifier)])
+
+    def test_break_completion_remains_available_until_focus_starts(self):
+        now = ts(2026, 12, 23, 9)
+        state = self.mod.initial(day=self.mod.local_day(now))
+        state.update(phase="break", completed=4, deadline=now)
+        messages, _ = self.mod.advance(state, now)
+        self.assertTrue(messages)
+        self.assertEqual(state["phase"], "ready")
+        self.assertTrue(state["break_finished"])
+        self.mod.save(state)
+        with patch.object(self.mod.sys, "argv", ["pomodoro", "start"]), \
+                patch.object(self.mod.time, "time", return_value=now):
+            self.mod.main()
+        self.assertEqual(self.mod.load()["phase"], "focus")
+        self.assertNotIn("break_finished", self.mod.load())
 
     def test_day_rollover_resets_paused_and_ready_state_keeping_mode(self):
         state = {"phase": "ready", "completed": 3, "deadline": None, "paused": None,

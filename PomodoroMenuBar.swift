@@ -3,7 +3,7 @@
 import AppKit
 import Foundation
 
-final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private var statusItem: NSStatusItem!
     private var menu = NSMenu()
     private var timer: Timer?
@@ -14,6 +14,11 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var testAlarmActiveURL: URL!
     private var currentTitle = ""
     private var currentSymbol = ""
+    private var setupWindow: NSWindow?
+    private let timerPanelStore = TimerPanelStore()
+    private var activityController: ActivityPanelController?
+    private var pendingActivityURLs: [URL] = []
+    private var launchingInstaller = false
     private let setSize = 4
 
     private struct TimerState: Decodable {
@@ -23,6 +28,12 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let paused: Double?
         let mode: Int?
         let day: String?
+        let breakFinished: Bool?
+
+        private enum CodingKeys: String, CodingKey {
+            case phase, completed, deadline, paused, mode, day
+            case breakFinished = "break_finished"
+        }
     }
 
     private struct HistoryEntry: Decodable {
@@ -55,21 +66,272 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         testAlarmActiveURL = stateURL.deletingLastPathComponent()
             .appendingPathComponent("\(stem).test.alarm-active")
 
+        activityController = ActivityPanelController(
+            timerCommand: timerCommand, stateURL: stateURL, timerStore: timerPanelStore,
+            onCommand: { [weak self] in self?.runCommand($0) }
+        )
+
+        if installationIsReady(home: home) {
+            startMenuBar()
+        } else {
+            showSetupWindow(home: home)
+        }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let requests = urls.filter { $0.scheme == "agent-cli-pomodoro" }
+        guard statusItem != nil else {
+            pendingActivityURLs.append(contentsOf: requests)
+            return
+        }
+        handleActivityURLs(requests)
+    }
+
+    private func handleActivityURLs(_ urls: [URL]) {
+        if urls.contains(where: { $0.host == "activity" || isCurrentReturnRequest($0) }) {
+            refreshStatus()
+            openActivity()
+        }
+    }
+
+    private func isCurrentReturnRequest(_ url: URL) -> Bool {
+        guard url.host == "return-to-focus",
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              let path = items.first(where: { $0.name == "state" })?.value,
+              let expiration = items.first(where: { $0.name == "expires" })?.value,
+              let deadline = Double(expiration),
+              deadline > Date().timeIntervalSince1970,
+              URL(fileURLWithPath: path).resolvingSymlinksInPath() == stateURL.resolvingSymlinksInPath()
+        else { return false }
+        let state = loadState()
+        return state.phase == "ready" && state.breakFinished == true
+    }
+
+    private func startMenuBar() {
+        NSApp.setActivationPolicy(.accessory)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
             button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+            button.target = self
+            button.action = #selector(statusClicked(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         menu.delegate = self
         menu.autoenablesItems = false
-        statusItem.menu = menu
 
         refreshStatus()
+        if !pendingActivityURLs.isEmpty {
+            handleActivityURLs(pendingActivityURLs)
+            pendingActivityURLs.removeAll()
+        }
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             self?.refreshStatus()
         }
         if let timer = timer {
             RunLoop.main.add(timer, forMode: .common)
         }
+    }
+
+    private func installationIsReady(home: URL) -> Bool {
+        let launchAgents = home.appendingPathComponent("Library/LaunchAgents", isDirectory: true)
+        let receipt = home.appendingPathComponent(".local/share/pomodoro/menubar-build")
+        guard let build = Bundle.main.object(forInfoDictionaryKey: "PomodoroBuildHash") as? String,
+              (try? String(contentsOf: receipt, encoding: .utf8)) == build else { return false }
+        return FileManager.default.isExecutableFile(atPath: timerCommand)
+            && FileManager.default.fileExists(atPath: launchAgents
+                .appendingPathComponent("io.github.diegonzn.agent-cli-pomodoro.timer.plist").path)
+            && FileManager.default.fileExists(atPath: launchAgents
+                .appendingPathComponent("io.github.diegonzn.agent-cli-pomodoro.menubar.plist").path)
+    }
+
+    private func hasPython311(home: URL) -> Bool {
+        var candidates = [
+            home.appendingPathComponent(".pyenv/shims/python3").path,
+            home.appendingPathComponent(".local/bin/python3").path,
+            "/opt/homebrew/bin/python3",
+            "/usr/local/bin/python3",
+            "/usr/bin/python3",
+        ]
+        let frameworkVersions = "/Library/Frameworks/Python.framework/Versions"
+        if let versions = try? FileManager.default.contentsOfDirectory(atPath: frameworkVersions) {
+            candidates += versions
+                .filter { $0 != "Current" }
+                .map { "\(frameworkVersions)/\($0)/bin/python3" }
+        }
+
+        for candidate in Set(candidates) where FileManager.default.isExecutableFile(atPath: candidate) {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: candidate)
+            process.arguments = [
+                "-c", "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)",
+            ]
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            do {
+                try process.run()
+                process.waitUntilExit()
+                if process.terminationStatus == 0 { return true }
+            } catch {
+                continue
+            }
+        }
+        return false
+    }
+
+    private func showSetupWindow(home: URL) {
+        let spanish = Locale.preferredLanguages.first?.hasPrefix("es") ?? false
+        let pythonAvailable = hasPython311(home: home)
+        let installerAvailable = Bundle.main.url(forResource: "Pomodoro-Setup", withExtension: "pkg") != nil
+        let titleText = pythonAvailable ? (spanish ? "Bienvenido a Pomodoro" : "Welcome to Pomodoro")
+            : (spanish ? "Antes necesitamos Python" : "Python is needed first")
+        let bodyText: String
+        let detailText: String
+        if !pythonAvailable {
+            bodyText = spanish
+                ? "El temporizador necesita Python 3.11 o posterior. Instálalo y vuelve a abrir Pomodoro."
+                : "The timer needs Python 3.11 or later. Install it, then open Pomodoro again."
+            detailText = spanish
+                ? "Se abrirá la página oficial de descargas de Python."
+                : "We’ll open Python’s official downloads page."
+        } else if installerAvailable {
+            bodyText = spanish
+                ? "Configuraremos el temporizador y conectaremos las herramientas compatibles que ya tengas. No necesitas usar Terminal."
+                : "We’ll set up the timer and connect compatible tools already on your Mac. No Terminal commands are needed."
+            detailText = spanish
+                ? "Se abrirá el instalador de macOS y puede pedirte confirmar con tu contraseña."
+                : "The macOS installer will open and may ask you to confirm with your password."
+        } else {
+            bodyText = spanish
+                ? "Esta copia no incluye el instalador completo. Descarga la versión oficial para continuar."
+                : "This copy does not include the full installer. Download the official release to continue."
+            detailText = spanish
+                ? "El instalador configura el temporizador y las integraciones detectadas."
+                : "The installer sets up the timer and detected integrations."
+        }
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: 390),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "Pomodoro"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+
+        let background = NSVisualEffectView()
+        background.material = .windowBackground
+        background.blendingMode = .behindWindow
+        background.state = .active
+        background.translatesAutoresizingMaskIntoConstraints = false
+        window.contentView = background
+
+        let appIcon = NSImageView(image: NSApp.applicationIconImage)
+        appIcon.imageScaling = .scaleProportionallyUpOrDown
+        appIcon.translatesAutoresizingMaskIntoConstraints = false
+
+        let title = NSTextField(labelWithString: titleText)
+        title.font = .systemFont(ofSize: 25, weight: .semibold)
+        title.alignment = .center
+
+        let body = NSTextField(wrappingLabelWithString: bodyText)
+        body.font = .systemFont(ofSize: 14)
+        body.textColor = .secondaryLabelColor
+        body.alignment = .center
+
+        let detail = NSTextField(wrappingLabelWithString: detailText)
+        detail.font = .systemFont(ofSize: 12)
+        detail.textColor = .tertiaryLabelColor
+        detail.alignment = .center
+
+        let primaryTitle: String
+        let primaryAction: Selector
+        if !pythonAvailable {
+            primaryTitle = spanish ? "Obtener Python" : "Get Python"
+            primaryAction = #selector(openPythonDownloads)
+        } else if installerAvailable {
+            primaryTitle = spanish ? "Instalar Pomodoro" : "Install Pomodoro"
+            primaryAction = #selector(launchSetupInstaller)
+        } else {
+            primaryTitle = spanish ? "Descargar instalador" : "Download installer"
+            primaryAction = #selector(openPomodoroRelease)
+        }
+        let primary = NSButton(title: primaryTitle, target: self, action: primaryAction)
+        primary.bezelStyle = .rounded
+        primary.controlSize = .large
+        primary.keyEquivalent = "\r"
+
+        let quit = NSButton(title: spanish ? "Salir" : "Quit", target: self, action: #selector(quitApp))
+        quit.bezelStyle = .rounded
+        quit.controlSize = .large
+
+        let buttons = NSStackView(views: [quit, primary])
+        buttons.orientation = .horizontal
+        buttons.alignment = .centerY
+        buttons.spacing = 12
+
+        let content = NSStackView(views: [appIcon, title, body, detail, buttons])
+        content.orientation = .vertical
+        content.alignment = .centerX
+        content.spacing = 13
+        content.translatesAutoresizingMaskIntoConstraints = false
+        background.addSubview(content)
+
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 36),
+            content.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -36),
+            content.centerYAnchor.constraint(equalTo: background.centerYAnchor),
+            appIcon.widthAnchor.constraint(equalToConstant: 72),
+            appIcon.heightAnchor.constraint(equalToConstant: 72),
+            body.widthAnchor.constraint(lessThanOrEqualToConstant: 430),
+            detail.widthAnchor.constraint(lessThanOrEqualToConstant: 430),
+        ])
+
+        setupWindow = window
+        window.center()
+        NSApp.setActivationPolicy(.regular)
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc private func launchSetupInstaller() {
+        guard let package = Bundle.main.url(forResource: "Pomodoro-Setup", withExtension: "pkg"),
+              NSWorkspace.shared.open(package) else {
+            showSetupError()
+            return
+        }
+        launchingInstaller = true
+        NSApp.terminate(nil)
+    }
+
+    @objc private func openPythonDownloads() {
+        guard let url = URL(string: "https://www.python.org/downloads/macos/") else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    @objc private func openPomodoroRelease() {
+        guard let url = URL(string: "https://github.com/diegonzn/agent-cli-pomodoro/releases/latest") else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    private func showSetupError() {
+        let alert = NSAlert()
+        let spanish = Locale.preferredLanguages.first?.hasPrefix("es") ?? false
+        alert.messageText = spanish ? "No se pudo abrir el instalador" : "The installer could not be opened"
+        alert.informativeText = spanish
+            ? "Cierra Pomodoro y vuelve a descargar el instalador desde el sitio oficial."
+            : "Quit Pomodoro and download the installer again from the official site."
+        alert.alertStyle = .warning
+        alert.runModal()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let window = setupWindow, notification.object as? NSWindow === window,
+              !launchingInstaller,
+              !installationIsReady(home: FileManager.default.homeDirectoryForCurrentUser) else { return }
+        NSApp.terminate(nil)
     }
 
     private func todayString(now: Date = Date()) -> String {
@@ -92,13 +354,15 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         deadline: nil,
                         paused: nil,
                         mode: state.mode ?? 50,
-                        day: today
+                        day: today,
+                        breakFinished: nil
                     )
                 }
             }
             return state
         }
-        return TimerState(phase: "ready", completed: 0, deadline: nil, paused: nil, mode: 50, day: today)
+        return TimerState(phase: "ready", completed: 0, deadline: nil, paused: nil, mode: 50,
+                          day: today, breakFinished: nil)
     }
 
     private func loadHistory() -> [String: HistoryEntry] {
@@ -110,14 +374,11 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func focusMix(for entry: HistoryEntry) -> String? {
-        let extraMinutes = entry.minutes - 25 * entry.count
-        guard entry.count > 0, extraMinutes >= 0, extraMinutes.isMultiple(of: 25) else { return nil }
-        let fiftyMinuteSessions = extraMinutes / 25
-        let twentyFiveMinuteSessions = entry.count - fiftyMinuteSessions
-        guard (0...entry.count).contains(fiftyMinuteSessions) else { return nil }
+        guard entry.count > 0,
+              let mix = focusModeCounts(count: entry.count, minutes: entry.minutes) else { return nil }
         var parts: [String] = []
-        if twentyFiveMinuteSessions > 0 { parts.append("\(twentyFiveMinuteSessions)×25m") }
-        if fiftyMinuteSessions > 0 { parts.append("\(fiftyMinuteSessions)×50m") }
+        if mix.classic > 0 { parts.append("\(mix.classic)×25m") }
+        if mix.extended > 0 { parts.append("\(mix.extended)×50m") }
         return parts.joined(separator: " + ")
     }
 
@@ -135,10 +396,30 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func tomatoImage() -> NSImage? {
         guard let url = Bundle.main.url(forResource: "tomato-menubar", withExtension: "png"),
-              let image = NSImage(contentsOf: url) else {
+              let silhouette = NSImage(contentsOf: url) else {
             return nil
         }
-        image.size = NSSize(width: 17, height: 17)
+        let image = NSImage(size: NSSize(width: 17, height: 17), flipped: true) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.saveGState()
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+            silhouette.draw(in: rect, from: .zero, operation: .sourceOver,
+                            fraction: 1, respectFlipped: true, hints: nil)
+            context.setBlendMode(.destinationOut)
+            context.setStrokeColor(NSColor.black.cgColor)
+            context.setLineWidth(1.2)
+            context.setLineCap(.round)
+            context.move(to: CGPoint(x: 4.2, y: 8.2))
+            context.addLine(to: CGPoint(x: 7, y: 9.5))
+            context.move(to: CGPoint(x: 10, y: 9.5))
+            context.addLine(to: CGPoint(x: 12.8, y: 8.2))
+            context.move(to: CGPoint(x: 7.1, y: 12.3))
+            context.addQuadCurve(to: CGPoint(x: 10.2, y: 11.7), control: CGPoint(x: 8.9, y: 13.1))
+            context.strokePath()
+            context.endTransparencyLayer()
+            context.restoreGState()
+            return true
+        }
         image.isTemplate = true
         return image
     }
@@ -159,7 +440,27 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let now = Date()
         let state = loadState()
         let history = loadHistory()
-        let todayCount = history[todayString(now: now)]?.count ?? 0
+        let today = todayString(now: now)
+        let todayEntry = history[today] ?? HistoryEntry(count: 0, minutes: 0)
+        let todayCount = todayEntry.count
+        let intervalAlarmActive = FileManager.default.fileExists(atPath: alarmActiveURL.path)
+        let snapshot = TimerPanelSnapshot(
+            phase: state.phase,
+            clock: state.phase == "ready" ? formatClock((state.mode ?? 50) * 60)
+                : formatClock(remainingSeconds(for: state, now: now.timeIntervalSince1970)),
+            paused: state.paused != nil, mode: state.mode ?? 50, completed: state.completed,
+            todayCount: todayCount, todayMinutes: todayEntry.minutes, day: today,
+            alarmActive: intervalAlarmActive || FileManager.default.fileExists(atPath: testAlarmActiveURL.path),
+            intervalAlarmActive: intervalAlarmActive,
+            breakFinished: state.breakFinished == true
+        )
+        let previous = timerPanelStore.snapshot
+        if previous != snapshot {
+            timerPanelStore.snapshot = snapshot
+            if previous.todayCount != snapshot.todayCount || previous.day != snapshot.day {
+                activityController?.refreshIfVisible()
+            }
+        }
         let symbolName: String
         let newTitle: String
         if state.phase == "ready" {
@@ -242,6 +543,9 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
 
+        menu.addItem(actionItem("Activity dashboard", action: #selector(openActivity)))
+        menu.addItem(.separator())
+
         if state.phase == "ready" {
             menu.addItem(actionItem("Start Pomodoro", action: #selector(startTimer)))
         } else if state.paused != nil {
@@ -275,6 +579,9 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: timerCommand)
         process.arguments = [argument]
+        var environment = ProcessInfo.processInfo.environment
+        environment["POMODORO_STATE_PATH"] = stateURL.path
+        process.environment = environment
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         process.terminationHandler = { [weak self] _ in
@@ -292,11 +599,38 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func resetCycle() { runCommand("reset") }
     @objc private func setClassicMode() { runCommand("classic") }
     @objc private func setExtendedMode() { runCommand("extended") }
+    @objc private func statusClicked(_ sender: NSStatusBarButton) {
+        if NSApp.currentEvent?.type == .rightMouseUp {
+            showTimerMenu()
+        } else if activityController?.isPanelVisible == true {
+            activityController?.hidePanel()
+        } else {
+            openActivity()
+        }
+    }
+
+    private func showTimerMenu() {
+        activityController?.hidePanel(animated: false)
+        guard let button = statusItem.button else { return }
+        rebuildMenu()
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: 0), in: button)
+    }
+
+    @objc private func openActivity() { activityController?.showPanel() }
+
     @objc private func quitApp() { NSApp.terminate(nil) }
 }
 
-let application = NSApplication.shared
-let delegate = PomodoroMenuBar()
-application.delegate = delegate
-application.setActivationPolicy(.accessory)
-application.run()
+
+@main
+struct PomodoroBarApp {
+    static func main() {
+        let application = NSApplication.shared
+        let delegate = PomodoroMenuBar()
+        application.delegate = delegate
+        application.setActivationPolicy(.accessory)
+        withExtendedLifetime(delegate) {
+            application.run()
+        }
+    }
+}

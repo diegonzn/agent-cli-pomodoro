@@ -35,15 +35,16 @@ A shared Pomodoro timer and unified statusline for AI coding CLIs, including Cla
 - 📊 Context usage, compaction count, active model, reasoning effort, and Git branch in the statusline.
 - 🔔 Native macOS notifications and an audible alarm at the end of focus and rest.
 - 🧭 Optional menu bar countdown showing today's completed count and recent daily history.
-- 🖥️ A centered alarm panel with a live countdown and intuitive controls.
+- 📈 Local activity dashboard with focus history, CLI interactions, active sessions, project and agent breakdowns, and hourly activity.
+- 🖥️ A quiet break screen, a return-to-focus prompt, and a native reminder when needed.
 
-<img src="tomato-alarm.png" alt="Exploding tomato alarm icon" width="112">
+<img src="tomato-alarm.png" alt="Original exploding tomato illustration" width="112">
 
 ## 🧰 Requirements
 
 - macOS Ventura or later.
 - Python 3.11 or later.
-- Swift and Xcode Command Line Tools to build the native notification application.
+- Swift and Xcode Command Line Tools to install from source or build the package.
 - Claude Code, Codex, and Antigravity CLI integrations are optional. Install the CLI or CLIs you want to use.
 
 ## 🚀 Installation
@@ -58,6 +59,19 @@ python3 install-pomodoro.py
 
 The installer builds the native notification application, installs the shared timer, configures detected CLIs, and registers a macOS background agent. Existing settings are backed up before changes. For a custom Codex configuration directory, use the `CODEX_HOME` environment variable or pass `--codex-home /path/to/config-directory` (repeatable).
 
+### Universal installer package
+
+Install the DMG build dependency, then build unsigned Intel and Apple Silicon `.pkg` and drag-and-drop `.dmg` installers from source:
+
+```bash
+python3 -m pip install -r packaging/requirements.txt
+python3 packaging/build_pkg.py
+```
+
+This creates `dist/Agent-CLI-Pomodoro-1.0.0-universal.pkg` and `dist/Agent-CLI-Pomodoro-1.0.0-universal.dmg`. The disk image contains only `PomodoroBar.app` and an Applications shortcut for a standard drag-and-drop install. Use the separate package to install the CLI, notifier app, and background timer; it installs the notifier in `~/Applications` and reuses a matching `/Applications/PomodoroBar.app` when present. The package requires Python 3.11 or later but includes prebuilt universal apps, so Xcode is not needed on the target Mac. Public distribution requires Developer ID signing and notarization.
+
+After dragging `PomodoroBar` to Applications, open it to start a guided setup. Choose **Install Pomodoro** to open the standard macOS installer, which configures the timer, notifier, background services, and detected CLI integrations. The setup checks for Python 3.11 or later and links to its macOS installer when it is missing; no Terminal commands are needed.
+
 Ensure `~/.local/bin` is on your shell's `PATH`:
 
 ```bash
@@ -65,6 +79,10 @@ export PATH="$HOME/.local/bin:$PATH"
 ```
 
 Open new CLI sessions to load the updated statusline. In Codex, use `/statusline` to select Context footer if necessary. Allow notifications for Pomodoro in System Settings when prompted.
+
+The installer connects supported CLI tools it detects, including installations
+managed by NVM. If you install another supported CLI later, run the installer
+again to configure its statusline.
 
 ## 🍅 Usage
 
@@ -88,25 +106,78 @@ Select Start Pomodoro to begin. The focus timer automatically starts the appropr
 | `pomodoro sound` | Test the alarm, notification and panel |
 | `pomodoro status` | Read the shared timer status |
 | `pomodoro history` | Show completed Pomodoros per day (`--days N` to adjust the range) |
+| `pomodoro activity` | Open the interactive activity dashboard |
 | `pomodoro reset` | Reset the timer and cycle count |
 
 A mode change during an active interval takes effect with the next Pomodoro.
+
+## 📈 Activity dashboard
+
+Choose **Activity dashboard** from the macOS menu bar or run `pomodoro activity`.
+The dashboard opens in a compact native macOS panel at the upper-right corner of the
+active screen. Click the menu bar item to open or close it. The panel includes the
+live timer, today's completed count, and start/pause/resume and reset controls.
+Session mode choices appear when the timer is ready, and the stop-alarm action
+appears while an alarm is active. Right-click the menu bar item to access the original menu, and use the
+expand button for the desktop dashboard.
+When a focus interval ends with the compact panel open, the tomato briefly
+bursts into particles before the quiet countdown and sleepy coffee cup appear.
+With Reduce Motion enabled, the countdown appears directly. If the panel is closed, the
+native break reminder opens. At the end of a break, the panel opens automatically
+with the determined tomato and **Start focus**. Choose **View activity** to
+return to the dashboard. The native reminder serves as a fallback.
+
+The dashboard offers today, seven-day, and thirty-day views, project and agent
+filters, daily focus charts, and a map of the busiest hours.
+It reads local Codex, Claude Code, and Antigravity CLI input histories. Completed
+Codex turn timestamps supply the runtime and parallel-session metrics.
+Focus totals come from the shared timer and cover all projects and agents.
+Reopen the dashboard to refresh the data. The generated page and incremental
+cache contain timestamps, project paths, session identifiers and durations,
+without prompt or response content. They stay under `~/.local/share/pomodoro/`.
+
+Use `pomodoro activity --browser` to open the responsive HTML report in a browser,
+or `pomodoro activity --no-open` to generate it without opening a window.
+
+Agent icons identify their respective tools and are read from installed macOS
+apps when available. A locally supplied Codex icon can also be placed at
+`~/.local/share/pomodoro/codex-agent-icon.png`. The project does not bundle
+third-party application icons.
 
 ## 📁 Source files
 
 | File | Purpose |
 | --- | --- |
 | `pomodoro.py` | Shared timer, commands, menu, and alarm |
+| `activity.py` | Local CLI history collection and report generation |
+| `activity-template.html` | Interactive activity dashboard |
 | `PomodoroNotifier.swift` | Native notification application and alarm panel |
 | `PomodoroMenuBar.swift` | macOS menu bar item showing countdown, daily history, and quick controls |
-| `tomato-alarm.png` | Source illustration |
-| `tomato-alarm.icns` | macOS application icon |
-| `tomato-menubar.png` | Monochrome menu bar tomato icon |
+| `ActivityPanelController.swift` | Native activity panel, desktop window, and report refresh |
+| `TimerPanelControls.swift` | Native timer controls and live timer state |
+| `ActivityReport.swift` | Decoded activity report and derived statistics |
+| `ActivityDashboard.swift` | Dashboard layout, project and agent filters, and rankings |
+| `ActivityCharts.swift` | Focus charts, hourly activity, and metric cards |
+| `tomato-alarm.png`, `tomato-alarm.icns` | Original artwork kept in the repository |
+| `tomato-focus.png`, `tomato-focus.icns` | Determined tomato for the browser report and macOS apps |
+| `tomato-menubar.png` | Template silhouette for the monochrome menu bar icon |
 | `statusline-command.sh` | Claude Code and agy statusline adapter |
 | `context-footer.py` | Codex MCP statusline provider |
 | `install-pomodoro.py` | macOS installer |
 
 The timer stores its state and daily history under `~/.local/share/pomodoro/` and can continue while the CLI sessions are closed. Completed cycles reset automatically at the start of a new local day while keeping your preferred mode and daily history.
+
+## 🧪 Development checks
+
+See [native macOS UI checks](docs/native-macos-checks.md) for window and reminder previews.
+
+Run the timer and history tests, then the native statistics checks:
+
+```bash
+python3 -m unittest discover -s tests -v
+swiftc ActivityReport.swift tests/ActivityStatisticsTests.swift -o /tmp/pomodoro-statistics-tests
+/tmp/pomodoro-statistics-tests
+```
 
 ## 📜 Author and license
 
