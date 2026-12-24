@@ -259,8 +259,10 @@ private struct ActivitySurface: View {
         VStack(spacing: 0) {
             VStack(spacing: 10) {
                 HStack(spacing: 8) {
-                    Image(nsImage: NSApplication.shared.applicationIconImage)
-                        .resizable().scaledToFit().frame(width: 32, height: 32)
+                    FocusTomatoMark()
+                        .scaleEffect(0.42)
+                        .frame(width: 34, height: 32)
+                        .accessibilityHidden(true)
                     Text("Agent CLI Pomodoro").font(.headline)
                     Spacer(minLength: 4)
                     if let onExpand {
