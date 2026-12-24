@@ -90,6 +90,9 @@ final class ActivityPanelController {
             panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
             activityPanel = panel
             setActivityContent(ActivitySurface(store: activityStore, timerStore: timerStore,
+                isVisible: { [weak self] in
+                    self?.isPanelVisible == true && self?.closingActivityPanel == false
+                },
                 onExpand: { [weak self] in self?.openDesktopActivity() },
                 onClose: { [weak self] in self?.hidePanel() },
                 onCommand: onCommand,
@@ -156,7 +159,10 @@ final class ActivityPanelController {
             window.title = "Agent CLI Pomodoro — Activity"
             window.isReleasedWhenClosed = false
             activityWindow = window
-            setActivityContent(ActivitySurface(store: activityStore, timerStore: timerStore, onExpand: nil,
+            setActivityContent(ActivitySurface(store: activityStore, timerStore: timerStore,
+                                               isVisible: { [weak window] in
+                                                   window?.isVisible == true && window?.isMiniaturized == false
+                                               }, onExpand: nil,
                                                onClose: nil, onCommand: onCommand,
                                                onRetry: { [weak self] in self?.refreshActivityReport() }), in: window)
         }
@@ -248,7 +254,10 @@ private struct ActivitySurface: View {
     @ObservedObject var store: ActivityStore
     @State private var scene = TimerScene.activity
     @State private var showActivity = false
+    @State private var previousPhase: String?
+    @State private var breakEntrance: Date?
     let timerStore: TimerPanelStore
+    let isVisible: () -> Bool
     let onExpand: (() -> Void)?
     let onClose: (() -> Void)?
     let onCommand: (String) -> Void
@@ -291,7 +300,7 @@ private struct ActivitySurface: View {
                     .accessibilityHidden(!showDashboard)
                     .allowsHitTesting(showDashboard)
                 if scene == .resting {
-                    BreakPanelControls(store: timerStore, onCommand: onCommand)
+                    BreakPanelControls(store: timerStore, entrance: breakEntrance, onCommand: onCommand)
                 } else if scene == .returnToFocus && !showActivity {
                     FocusReturnControls(store: timerStore, onCommand: onCommand) {
                         showActivity = true
@@ -301,8 +310,13 @@ private struct ActivitySurface: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
-        .onReceive(timerStore.$snapshot.map(TimerScene.init).removeDuplicates()) {
-            scene = $0
+        .onReceive(timerStore.$snapshot.removeDuplicates(by: { previous, next in
+            previous.phase == next.phase && TimerScene(previous) == TimerScene(next)
+        })) { snapshot in
+            let nextScene = TimerScene(snapshot)
+            breakEntrance = previousPhase == "focus" && nextScene == .resting && isVisible() ? Date() : nil
+            previousPhase = snapshot.phase
+            scene = nextScene
             showActivity = false
         }
     }

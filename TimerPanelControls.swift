@@ -123,13 +123,14 @@ struct TimerPanelControls: View {
 
 struct BreakPanelControls: View {
     @ObservedObject var store: TimerPanelStore
+    let entrance: Date?
     let onCommand: (String) -> Void
     private let green = Color(red: 0.25, green: 0.52, blue: 0.42)
 
     var body: some View {
         let state = store.snapshot
         VStack(spacing: 12) {
-            RestCoffeeMark()
+            BreakEntranceMark(start: entrance)
                 .accessibilityHidden(true)
             Text(state.clock)
                 .font(.system(size: 56, weight: .medium, design: .monospaced))
@@ -164,6 +165,70 @@ struct BreakPanelControls: View {
                            center: .center, startRadius: 12, endRadius: 245)
                 .accessibilityHidden(true)
         }
+    }
+}
+
+private struct BreakEntranceMark: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var finished = false
+    let start: Date?
+    private let duration = 0.66
+
+    var body: some View {
+        Group {
+            if let start, !reduceMotion, !finished {
+                TimelineView(.animation) { timeline in
+                    artwork(elapsed: max(0, timeline.date.timeIntervalSince(start)))
+                }
+                .task {
+                    let remaining = max(0, duration - Date().timeIntervalSince(start))
+                    do {
+                        try await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
+                        finished = true
+                    } catch {
+                        // Leaving the break cancels the entrance.
+                    }
+                }
+            } else {
+                RestCoffeeMark()
+            }
+        }
+        .frame(width: 80, height: 61)
+    }
+
+    private func artwork(elapsed: Double) -> some View {
+        let burst = min(1.0, max(0.0, (elapsed - 0.12) / 0.33))
+        let coffee = min(1.0, max(0.0, (elapsed - 0.27) / 0.34))
+        let tomatoScale = 0.72 + min(elapsed / 0.12, 1.0) * 0.12 + burst * 0.22
+        return ZStack {
+            FocusTomatoMark()
+                .scaleEffect(CGFloat(tomatoScale))
+                .opacity(1 - min(1, burst * 2.8))
+            if burst > 0 {
+                particles(progress: burst)
+            }
+            RestCoffeeMark()
+                .scaleEffect(CGFloat(0.92 + coffee * 0.08))
+                .opacity(coffee)
+        }
+    }
+
+    private func particles(progress: Double) -> some View {
+        let spread = 1 - pow(1 - progress, 3)
+        return Canvas { context, size in
+            for index in 0..<8 {
+                let angle = Double(index) * Double.pi / 4
+                let radius = 19 + spread * Double(15 + index % 3 * 4)
+                let diameter: CGFloat = index.isMultiple(of: 2) ? 5 : 3
+                let x = size.width / 2 + CGFloat(cos(angle) * radius) - diameter / 2
+                let y = size.height / 2 + CGFloat(sin(angle) * radius) - diameter / 2
+                let color = index.isMultiple(of: 3)
+                    ? Color(red: 0.37, green: 0.64, blue: 0.53)
+                    : Color(red: 0.85, green: 0.36, blue: 0.27)
+                context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: diameter, height: diameter)),
+                             with: .color(color.opacity(1 - progress)))
+            }
+        }.frame(width: 96, height: 96)
     }
 }
 
