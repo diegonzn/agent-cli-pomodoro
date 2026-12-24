@@ -18,7 +18,8 @@ A native macOS focus timer and local activity dashboard for people who work with
 - macOS Ventura or later.
 - Python 3.11 or later.
 - Swift and Xcode Command Line Tools to install from source or build the package.
-- Claude Code, Codex, and Antigravity CLI integrations are optional. Install the CLI or CLIs you want to use.
+- Claude Code, Codex, and Antigravity CLI integrations are optional.
+- The custom Codex statusline requires [Codex CLI 0.171.0](https://github.com/openai/codex/releases/tag/rust-v0.171.0) or later. Verified with Codex CLI 0.180.0. Claude Code and Antigravity CLI use their own statusline integration.
 
 ## Installation
 
@@ -51,7 +52,7 @@ Ensure `~/.local/bin` is on your shell's `PATH`:
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Open new CLI sessions to load the updated statusline. In Codex, use `/statusline` to select Context footer if necessary. Allow notifications for Pomodoro in System Settings when prompted.
+Open a new session in each CLI to load the statusline configured by the installer. If a supported Codex version shows a different footer, run `/statusline` and select **Context footer** from the provider picker. Allow notifications for Pomodoro in System Settings when prompted.
 
 The installer connects supported CLI tools it detects, including installations
 managed by NVM. If you install another supported CLI later, run the installer
