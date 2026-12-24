@@ -23,6 +23,8 @@ MENUBAR_LABEL = "io.github.diegonzn.agent-cli-pomodoro.menubar"
 NOTIFIER_ID = "io.github.diegonzn.agent-cli-pomodoro.notifier"
 MENUBAR_ID = "io.github.diegonzn.agent-cli-pomodoro.menubar"
 SERVER = "agent-cli-pomodoro"
+INTERNAL_NOTIFIER = Path("Contents/Helpers/Pomodoro.app")
+APP_NAME = "PomodoroBar.app"
 MENUBAR_EXTRA_SOURCES = (
     "ActivityPanelController.swift",
     "ActivityReport.swift",
@@ -64,10 +66,19 @@ def app_build_hash(source, icon, extra_resources=(), architectures=(), extra_sou
     return digest.hexdigest()
 
 
+def menubar_build_hash(build):
+    digest = hashlib.sha256(bytes.fromhex(build))
+    digest.update((SOURCE / "PomodoroNotifier.swift").read_bytes())
+    digest.update(str(INTERNAL_NOTIFIER).encode())
+    return digest.hexdigest()
+
+
 def build_app_bundle(app, source, icon, bundle_id, display_name, executable_name,
                      allow_known_exec=False, extra_resources=(), architectures=(),
                      extra_sources=()):
     build = app_build_hash(source, icon, extra_resources, architectures, extra_sources)
+    if bundle_id == MENUBAR_ID:
+        build = menubar_build_hash(build)
     if app.exists():
         info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
         known_app = (allow_known_exec
@@ -132,8 +143,12 @@ def build_app_bundle(app, source, icon, bundle_id, display_name, executable_name
                 "-module-cache-path", str(staging / "module-cache"),
                 *source_paths, "-o", str(executable),
             ], check=True)
+        if bundle_id == MENUBAR_ID:
+            build_app_bundle(candidate / INTERNAL_NOTIFIER, SOURCE / "PomodoroNotifier.swift",
+                             icon, NOTIFIER_ID, "Pomodoro", "PomodoroNotifier",
+                             architectures=architectures)
         subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", str(candidate)], check=True)
-        subprocess.run(["/usr/bin/codesign", "--verify", str(candidate)], check=True)
+        subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(candidate)], check=True)
         previous = staging / "previous.app"
         if app.exists():
             app.rename(previous)
@@ -150,6 +165,11 @@ def install_prebuilt_app_bundle(app, prebuilt, source, icon, bundle_id, executab
                                 extra_resources=(), allow_known_exec=False, architectures=(),
                                 extra_sources=()):
     build = app_build_hash(source, icon, extra_resources, architectures, extra_sources)
+    if bundle_id == MENUBAR_ID:
+        build = menubar_build_hash(build)
+        helper = prebuilt / INTERNAL_NOTIFIER / "Contents/MacOS/PomodoroNotifier"
+        if not helper.is_file():
+            raise SystemExit(f"Missing reminder in prebuilt app: {prebuilt}")
     try:
         info = plistlib.loads((prebuilt / "Contents/Info.plist").read_bytes())
     except (OSError, ValueError, plistlib.InvalidFileException) as error:
@@ -186,40 +206,22 @@ def install_prebuilt_app_bundle(app, prebuilt, source, icon, bundle_id, executab
     return app, True
 
 
-def install_notifier(home, prebuilt_apps=None):
-    app = home / "Applications/Pomodoro.app"
-    source = SOURCE / "PomodoroNotifier.swift"
-    icon = SOURCE / "tomato-focus.icns"
-    if prebuilt_apps is not None:
-        app, _ = install_prebuilt_app_bundle(
-            app, prebuilt_apps / "Pomodoro.app", source, icon, NOTIFIER_ID,
-            "PomodoroNotifier", allow_known_exec=True,
-            architectures=("arm64", "x86_64"),
-        )
-        return app
-    app, _ = build_app_bundle(
-        app, source, icon, NOTIFIER_ID, "Pomodoro", "PomodoroNotifier",
-        allow_known_exec=True,
-    )
-    return app
-
-
 def install_menubar(home, prebuilt_apps=None, applications_dir=None):
     applications_dir = applications_dir or home / "Applications"
-    app = applications_dir / "PomodoroBar.app"
+    app = applications_dir / APP_NAME
     source = SOURCE / "PomodoroMenuBar.swift"
     extra_sources = tuple(SOURCE / name for name in MENUBAR_EXTRA_SOURCES)
     icon = SOURCE / "tomato-focus.icns"
     extra_resources = (SOURCE / "tomato-menubar.png",)
     if prebuilt_apps is not None:
         return install_prebuilt_app_bundle(
-            app, prebuilt_apps / "PomodoroBar.app", source, icon, MENUBAR_ID,
+            app, prebuilt_apps / APP_NAME, source, icon, MENUBAR_ID,
             "PomodoroMenuBar", extra_resources=extra_resources,
             architectures=("arm64", "x86_64"),
             extra_sources=extra_sources,
         )
     return build_app_bundle(
-        app, source, icon, MENUBAR_ID, "PomodoroBar", "PomodoroMenuBar",
+        app, source, icon, MENUBAR_ID, "Agent CLI Pomodoro", "PomodoroMenuBar",
         extra_resources=extra_resources, extra_sources=extra_sources,
     )
 
@@ -347,7 +349,6 @@ def install(home, codex_homes=(), prebuilt_apps=None, applications_dir=None):
                      for path, cli in ((claude_settings, "claude"), (agy_settings, "agy"))
                      if path.parent.exists() or cli_is_installed(home, cli)]
 
-    install_notifier(home, prebuilt_apps)
     menubar_app, menubar_updated = install_menubar(home, prebuilt_apps, applications_dir)
     timer_source = (SOURCE / "pomodoro.py").read_text()
     timer_source = re.sub(r"^#!.*\n", f"#!{PYTHON}\n", timer_source, count=1)
@@ -385,6 +386,7 @@ def install(home, codex_homes=(), prebuilt_apps=None, applications_dir=None):
     menubar_info = plistlib.loads((menubar_app / "Contents/Info.plist").read_bytes())
     installation_updated = write(state_path.with_name("menubar-build"),
                                  menubar_info["PomodoroBuildHash"].encode())
+    write(state_path.with_name("notifier-app"), os.fsencode(menubar_app / INTERNAL_NOTIFIER))
     return agent, menubar_agent, menubar_updated or menubar_agent_updated or installation_updated
 
 
@@ -446,6 +448,28 @@ def activate_menubar(menubar_agent, updated):
                                             output=result.stdout, stderr=result.stderr)
 
 
+def retire_legacy_apps(home, active_app):
+    applications = home / "Applications"
+    backups = home / ".local/share/pomodoro/previous-apps"
+    for path, bundle_id, executable in (
+        (applications / "Pomodoro.app", NOTIFIER_ID, "PomodoroNotifier"),
+        (applications / APP_NAME, MENUBAR_ID, "PomodoroMenuBar"),
+    ):
+        if path == active_app or path.is_symlink():
+            continue
+        try:
+            info = plistlib.loads((path / "Contents/Info.plist").read_bytes())
+        except (OSError, ValueError, plistlib.InvalidFileException):
+            continue
+        if (info.get("CFBundleIdentifier") != bundle_id
+                or info.get("CFBundleExecutable") != executable
+                or not isinstance(info.get("PomodoroBuildHash"), str)):
+            continue
+        backups.mkdir(parents=True, exist_ok=True)
+        backup = Path(tempfile.mkdtemp(dir=backups)) / path.stem
+        path.rename(backup)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--codex-home", action="append", type=Path, default=[],
@@ -456,10 +480,17 @@ def main():
                         help="Install or reuse the menu bar app in this Applications directory.")
     args = parser.parse_args()
     home = Path.home()
+    applications_dir = args.applications_dir
+    if applications_dir is None and (Path("/Applications") / APP_NAME).exists():
+        if not os.access("/Applications", os.W_OK):
+            raise SystemExit("Use the package installer to update Agent CLI Pomodoro in /Applications.")
+        applications_dir = Path("/Applications")
     agent, menubar_agent, menubar_updated = install(
-        home, args.codex_home, args.prebuilt_apps, args.applications_dir)
+        home, args.codex_home, args.prebuilt_apps, applications_dir)
     activate_agent(agent, home)
     activate_menubar(menubar_agent, menubar_updated)
+    active_app = Path(plistlib.loads(menubar_agent.read_bytes())["ProgramArguments"][0]).parents[2]
+    retire_legacy_apps(home, active_app)
     print("Pomodoro installed. Run 'pomodoro' to open the menu or 'pomodoro start' to begin a focus session.")
 
 

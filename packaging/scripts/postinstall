@@ -15,7 +15,7 @@ esac
 
 console_uid=$(/usr/bin/id -u "$console_user")
 console_home=$(/usr/bin/dscl . -read "/Users/$console_user" NFSHomeDirectory | /usr/bin/awk '{print $2}')
-menubar_directory="$console_home/Applications"
+menubar_directory="/Applications"
 
 bundle_matches_prebuilt() {
     local installed_bundle="$1"
@@ -30,12 +30,6 @@ bundle_matches_prebuilt() {
         [ "$installed_value" = "$packaged_value" ] || return 1
     done
 }
-
-if bundle_matches_prebuilt "/Applications/PomodoroBar.app" "$apps_directory/PomodoroBar.app"
-then
-    # Reuse only the matching menu bar app. The notifier is installed per user.
-    menubar_directory="/Applications"
-fi
 
 user_path="$console_home/.pyenv/shims:$console_home/.pyenv/bin:$console_home/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 python=""
@@ -64,6 +58,35 @@ done
 if [ -z "$python" ]; then
     echo "Python 3.11 or later is required. Install it for $console_user and run the package again." >&2
     exit 1
+fi
+
+installed_bundle="$menubar_directory/PomodoroBar.app"
+packaged_bundle="$apps_directory/PomodoroBar.app"
+if ! bundle_matches_prebuilt "$installed_bundle" "$packaged_bundle"; then
+    [ ! -L "$installed_bundle" ] || exit 1
+    if [ -e "$installed_bundle" ]; then
+        for key in CFBundleIdentifier CFBundleExecutable; do
+            current=$(/usr/libexec/PlistBuddy -c "Print :$key" "$installed_bundle/Contents/Info.plist")
+            expected=$(/usr/libexec/PlistBuddy -c "Print :$key" "$packaged_bundle/Contents/Info.plist")
+            if [ "$current" != "$expected" ]; then
+                echo "A different app already exists at $installed_bundle." >&2
+                exit 1
+            fi
+        done
+    fi
+    staging=$(/usr/bin/mktemp -d "$menubar_directory/.pomodoro-install.XXXXXX")
+    trap '/bin/rm -rf "$staging"' EXIT
+    /usr/bin/ditto "$packaged_bundle" "$staging/new.app"
+    /usr/bin/codesign --verify --deep --strict "$staging/new.app"
+    if [ -e "$installed_bundle" ]; then
+        /bin/mv "$installed_bundle" "$staging/previous.app"
+    fi
+    if ! /bin/mv "$staging/new.app" "$installed_bundle"; then
+        if [ -e "$staging/previous.app" ]; then
+            /bin/mv "$staging/previous.app" "$installed_bundle" || trap - EXIT
+        fi
+        exit 1
+    fi
 fi
 
 /bin/launchctl asuser "$console_uid" /usr/bin/sudo -u "$console_user" /usr/bin/env \

@@ -72,10 +72,21 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
         )
 
         if installationIsReady(home: home) {
+            let opensPanel = arguments.isEmpty && pendingActivityURLs.isEmpty
             startMenuBar()
+            if opensPanel { openActivity() }
         } else {
             showSetupWindow(home: home)
         }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if statusItem != nil {
+            openActivity()
+        } else {
+            setupWindow?.makeKeyAndOrderFront(nil)
+        }
+        return false
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

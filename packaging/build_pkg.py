@@ -1,5 +1,6 @@
 import argparse
 import importlib.util
+import plistlib
 import re
 import shutil
 import subprocess
@@ -86,29 +87,27 @@ def build_package(output, version):
         copy_sources(source_directory)
         build_app(
             installer,
-            apps_directory / "Pomodoro.app",
-            "PomodoroNotifier.swift",
-            "tomato-focus.icns",
-            installer.NOTIFIER_ID,
-            "Pomodoro",
-            "PomodoroNotifier",
-            allow_known_exec=True,
-        )
-        build_app(
-            installer,
             apps_directory / "PomodoroBar.app",
             "PomodoroMenuBar.swift",
             "tomato-focus.icns",
             installer.MENUBAR_ID,
-            "PomodoroBar",
+            "Agent CLI Pomodoro",
             "PomodoroMenuBar",
             extra_resources=("tomato-menubar.png",),
             extra_sources=installer.MENUBAR_EXTRA_SOURCES,
         )
+        component_plist = Path(temporary) / "components.plist"
+        component_plist.write_bytes(plistlib.dumps([{
+            "RootRelativeBundlePath": str((apps_directory / installer.APP_NAME).relative_to(package_root)),
+            "BundleIsRelocatable": False,
+            "BundleIsVersionChecked": False,
+            "BundleOverwriteAction": "upgrade",
+        }]))
         temporary_package = Path(temporary) / output.name
         subprocess.run([
             "/usr/bin/pkgbuild",
             "--root", str(package_root),
+            "--component-plist", str(component_plist),
             "--scripts", str(ROOT / "packaging/scripts"),
             "--identifier", PACKAGE_ID,
             "--version", version,
