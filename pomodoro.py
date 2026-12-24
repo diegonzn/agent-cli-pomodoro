@@ -320,6 +320,13 @@ def show_return_panel(timeout=2.0):
     return False
 
 
+def notifier_app():
+    try:
+        return Path(os.fsdecode((Path.home() / ".local/share/pomodoro/notifier-app").read_bytes()))
+    except OSError:
+        return NOTIFIER_APP
+
+
 def notify(message, action="continue"):
     STATE.parent.mkdir(parents=True, exist_ok=True)
     stop_file, active_file, notice = alarm_files(action)
@@ -334,10 +341,11 @@ def notify(message, action="continue"):
             has_reminder = action != "test" and activity_panel_visible()
             if action == "resume" and not has_reminder:
                 has_reminder = show_return_panel()
-            if not has_reminder and NOTIFIER_APP.exists():
+            reminder_app = notifier_app() if not has_reminder else None
+            if reminder_app is not None and reminder_app.exists():
                 try:
                     result = subprocess.run([
-                        "/usr/bin/open", "-n", "-a", str(NOTIFIER_APP), "--args",
+                        "/usr/bin/open", "-n", "-a", str(reminder_app), "--args",
                         message, str(stop_file), str(notice), token, action,
                         str(Path(__file__).resolve()), str(STATE.resolve()),
                     ], check=False, timeout=3)

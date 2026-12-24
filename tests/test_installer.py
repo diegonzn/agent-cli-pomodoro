@@ -17,7 +17,7 @@ spec.loader.exec_module(installer)
 
 
 class InstallerTests(unittest.TestCase):
-    def test_reused_system_menubar_keeps_notifier_in_user_applications(self):
+    def test_reused_system_menubar_uses_its_embedded_notifier(self):
         with tempfile.TemporaryDirectory() as temporary:
             fixture = Path(temporary)
             home = fixture / "user"
@@ -39,8 +39,10 @@ class InstallerTests(unittest.TestCase):
                                                        applications_dir=system_apps)
                 self.assertTrue(updated)
                 self.assertEqual([call.args[0] for call in copy.call_args_list], [
-                    home / "Applications/Pomodoro.app", menubar,
+                    menubar,
                 ])
+                self.assertEqual((home / ".local/share/pomodoro/notifier-app").read_text(),
+                                 str(menubar / installer.INTERNAL_NOTIFIER))
                 self.assertEqual(plistlib.loads(agent.read_bytes())["ProgramArguments"][0],
                                  str(menubar / "Contents/MacOS/PomodoroMenuBar"))
                 self.assertEqual((home / ".local/share/pomodoro/menubar-build").read_text(),
@@ -48,6 +50,37 @@ class InstallerTests(unittest.TestCase):
                 _, _, updated_again = installer.install(home, prebuilt_apps=packaged,
                                                          applications_dir=system_apps)
                 self.assertFalse(updated_again)
+
+    def test_migration_retires_only_known_legacy_apps(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            applications = home / "Applications"
+            notifier = applications / "Pomodoro.app"
+            menubar = applications / installer.APP_NAME
+            for app, bundle_id, executable in (
+                (notifier, installer.NOTIFIER_ID, "PomodoroNotifier"),
+                (menubar, installer.MENUBAR_ID, "PomodoroMenuBar"),
+            ):
+                (app / "Contents").mkdir(parents=True)
+                (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
+                    "CFBundleIdentifier": bundle_id,
+                    "CFBundleExecutable": executable,
+                    "PomodoroBuildHash": "legacy-build",
+                }))
+
+            installer.retire_legacy_apps(home, menubar)
+            installer.retire_legacy_apps(home, menubar)
+            self.assertFalse(notifier.exists())
+            self.assertTrue(menubar.exists())
+            backups = home / ".local/share/pomodoro/previous-apps"
+            self.assertEqual(len(list(backups.glob("*/Pomodoro/Contents/Info.plist"))), 1)
+
+            (notifier / "Contents").mkdir(parents=True)
+            (notifier / "Contents/Info.plist").write_bytes(plistlib.dumps({
+                "CFBundleIdentifier": "unrelated.app",
+            }))
+            installer.retire_legacy_apps(home, menubar)
+            self.assertTrue(notifier.exists())
 
     def test_detects_nvm_cli_without_an_interactive_shell(self):
         with tempfile.TemporaryDirectory() as temporary:

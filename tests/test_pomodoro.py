@@ -38,7 +38,7 @@ class PomodoroTests(unittest.TestCase):
         notifier = self.state_path.with_name("Pomodoro.app")
         notifier.mkdir()
         with self.state_path.with_suffix(".panel-lock").open("w") as lock, \
-                patch.object(self.mod, "NOTIFIER_APP", notifier), \
+                patch.object(self.mod, "notifier_app", return_value=notifier), \
                 patch.object(self.mod.subprocess, "run") as run, \
                 patch.object(self.mod, "play_sound") as sound:
             run.return_value.returncode = 0
@@ -61,7 +61,7 @@ class PomodoroTests(unittest.TestCase):
         notifier.mkdir()
         for responds in (True, False):
             with self.subTest(responds=responds), \
-                    patch.object(self.mod, "NOTIFIER_APP", notifier), \
+                    patch.object(self.mod, "notifier_app", return_value=notifier), \
                     patch.object(self.mod, "activity_panel_visible", return_value=False), \
                     patch.object(self.mod, "show_return_panel", return_value=responds) as show, \
                     patch.object(self.mod.subprocess, "run") as run, \

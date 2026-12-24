@@ -39,7 +39,8 @@ directory = Path(sys.argv[1])
 }))
 (directory / "state.notice").write_text("reminder-preview")
 PY
-open -n -a "$HOME/Applications/Pomodoro.app" --args \
+notifier_app=$(cat "$HOME/.local/share/pomodoro/notifier-app")
+open -n -a "$notifier_app" --args \
   'Time for a break (10 min).' "$preview_dir/state.alarm-stop" \
   "$preview_dir/state.notice" reminder-preview continue \
   "$HOME/.local/bin/pomodoro" "$preview_dir/state.json"
