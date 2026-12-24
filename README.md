@@ -8,6 +8,10 @@ Agent CLI Pomodoro helps you build more productive work habits while coding with
 
 *The menu bar panel during focus and during a break.*
 
+<img src="demo/shared-terminal-timer.png" alt="Codex and Claude Code showing the same 09:54 break countdown and 2/4 cycle count" width="684">
+
+*One timer across the macOS menu bar and your coding CLIs. Codex and Claude Code show the same countdown here. Antigravity CLI shares it, too.*
+
 - **Focus from the menu bar.** Run 25/5 or 50/10 sessions, pause and resume, and take a 30-minute break after every four completed focus intervals.
 - **See your activity.** Explore Today, 7 days, or 30 days in the compact panel or desktop dashboard. Filter by project and agent, and see your busiest hours.
 - **Take a quiet break.** The timer starts your break automatically and prompts you when it is time to return.
@@ -103,7 +107,7 @@ Run `pomodoro` for terminal controls and `pomodoro --help` for the command list.
 
 ### Terminal demo
 
-![Agent CLI Pomodoro demo showing the shared statusline and native alarm](demo/pomodoro_demo.gif)
+[Watch the terminal demo](demo/pomodoro_demo.gif)
 
 <img src="tomato-alarm.png" alt="Original exploding tomato illustration" width="112">
 
