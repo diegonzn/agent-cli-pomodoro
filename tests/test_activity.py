@@ -1,6 +1,7 @@
 # Copyright (C) 2026 Diego Nunez Necochea (diegon)
 # SPDX-License-Identifier: GPL-3.0-only
 from datetime import datetime, timezone
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -26,7 +27,7 @@ class ActivityTests(unittest.TestCase):
             stamp = now.timestamp() - 60
             prompt = {"session_id": "session", "ts": stamp, "text": "PRIVATE MESSAGE"}
             (profile / "history.jsonl").write_text(json.dumps(prompt) + "\n" + json.dumps(prompt) + "\n")
-            with sqlite3.connect(profile / "state_1.sqlite") as conn:
+            with closing(sqlite3.connect(profile / "state_1.sqlite")) as conn, conn:
                 conn.execute("CREATE TABLE threads (id, cwd, rollout_path)")
                 conn.execute("INSERT INTO threads VALUES (?, ?, ?)",
                              ("session", "/project", str(transcript)))

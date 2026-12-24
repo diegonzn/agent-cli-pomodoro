@@ -80,6 +80,10 @@ export PATH="$HOME/.local/bin:$PATH"
 
 Open new CLI sessions to load the updated statusline. In Codex, use `/statusline` to select Context footer if necessary. Allow notifications for Pomodoro in System Settings when prompted.
 
+The installer connects supported CLI tools it detects, including installations
+managed by NVM. If you install another supported CLI later, run the installer
+again to configure its statusline.
+
 ## 🍅 Usage
 
 Open a terminal and run:

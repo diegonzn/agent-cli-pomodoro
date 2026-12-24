@@ -292,13 +292,22 @@ def codex_config(profile):
     return path, updated, target
 
 
+def cli_is_installed(home, command):
+    if shutil.which(command):
+        return True
+    # Package installation runs outside the user's interactive shell, so npm
+    # executables installed by NVM may not be present on PATH.
+    return any(path.is_file() and os.access(path, os.X_OK)
+               for path in home.glob(f".nvm/versions/node/*/bin/{command}"))
+
+
 def discover_codex(home, explicit):
     profiles = set(explicit)
     active_home = os.environ.get("CODEX_HOME")
     if active_home:
         profiles.add(Path(active_home).expanduser())
     default = home / ".codex"
-    if default.exists() or shutil.which("codex"):
+    if default.exists() or cli_is_installed(home, "codex"):
         profiles.add(default)
     # Upgrade already integrated profiles without requiring their names in the installer.
     for path in home.glob(".codex-*/config.toml"):
@@ -336,7 +345,7 @@ def install(home, codex_homes=(), prebuilt_apps=None, applications_dir=None):
     configs = [codex_config(profile) for profile in discover_codex(home, codex_homes)]
     shell_configs = [(path, shell_config(path, shell_footer, cli))
                      for path, cli in ((claude_settings, "claude"), (agy_settings, "agy"))
-                     if path.parent.exists() or shutil.which(cli)]
+                     if path.parent.exists() or cli_is_installed(home, cli)]
 
     install_notifier(home, prebuilt_apps, applications_dir)
     menubar_app, menubar_updated = install_menubar(home, prebuilt_apps, applications_dir)
