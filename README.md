@@ -1,44 +1,17 @@
 # 🍅 Agent CLI Pomodoro
 
-A shared Pomodoro timer and unified statusline for AI coding CLIs, including Claude Code, Codex, and Antigravity CLI (agy). One clock follows you between terminal sessions while your agents continue their work. Keep track of your focus intervals, active model, reasoning effort, context usage, and conversation compactions.
+A native macOS focus timer and local activity dashboard for people who work with coding agents. Start a Pomodoro from the menu bar, then see when you focused and how your CLI activity changed across projects and agents.
 
-```text
-🌿 main  ✨ 6.3-Astra  🧠 high  📊 █░░░░░░░░░ 12%  🗜 0  🍅 32:15 · 2/4
-```
+[Install from source](#installation) · [Explore the dashboard](#activity-dashboard) · [Terminal integrations](#terminal-integrations)
 
-## 🔎 Statusline guide
+![Native macOS activity dashboard showing a running focus timer, seven days of focus history, and CLI activity metrics](demo/activity-dashboard.png)
 
-| Icon | Meaning |
-| --- | --- |
-| 📁 | Current working folder (Claude Code and Antigravity). |
-| 🌿 | Active Git branch, or short commit SHA when HEAD is detached. |
-| ✨ | Active model. |
-| 🧠 | Reasoning effort, when reported by the CLI. |
-| 📊 | Percentage of the context window currently used. The bar is 🟢 green below 60%, 🟡 yellow from 60%, and 🔴 red from 85%. |
-| 🗜 | Recorded conversation compactions. Availability depends on the CLI and its transcript format. |
-| 🍅 | Remaining focus time and current Pomodoro (for example, `2/4`). |
-| ☕ | Remaining break time after a completed Pomodoro. |
-| ⏸ | The shared timer is paused. |
+*The desktop dashboard with example activity.*
 
-**Why compactions matter:** Compaction summarizes earlier conversation history to free context space. Important details or constraints can be lost in the process, even when context usage drops. Watching both 📊 and 🗜 helps you decide when to hand off a task or start a fresh agent session.
-
-## 🎬 Demo
-
-![Agent CLI Pomodoro demo showing the shared statusline and native alarm](demo/pomodoro_demo.gif)
-
-## ✨ Features
-
-- 🍅 Extended mode: 50 minutes of focus and 10 minutes of rest.
-- ⏱️ Classic mode: 25 minutes of focus and 5 minutes of rest.
-- ☕ A 30-minute break after every four completed focus intervals.
-- 🤖 One persistent timer across all integrated CLI sessions on the same Mac.
-- 📊 Context usage, compaction count, active model, reasoning effort, and Git branch in the statusline.
-- 🔔 Native macOS notifications and an audible alarm at the end of focus and rest.
-- 🧭 Optional menu bar countdown showing today's completed count and recent daily history.
-- 📈 Local activity dashboard with focus history, CLI interactions, active sessions, project and agent breakdowns, and hourly activity.
-- 🖥️ A quiet break screen, a return-to-focus prompt, and a native reminder when needed.
-
-<img src="tomato-alarm.png" alt="Original exploding tomato illustration" width="112">
+- **Focus from the menu bar.** Run 25/5 or 50/10 sessions, pause and resume, and take a 30-minute break after every four completed focus intervals.
+- **See your activity.** Explore Today, 7 days, or 30 days in the compact panel or desktop dashboard. Filter by project and agent, and see your busiest hours.
+- **Take a quiet break.** The timer starts your break automatically and prompts you when it is time to return.
+- **Keep the timer in your terminal.** Optional statuslines for Codex, Claude Code, and Antigravity CLI share the same clock.
 
 ## 🧰 Requirements
 
@@ -47,7 +20,7 @@ A shared Pomodoro timer and unified statusline for AI coding CLIs, including Cla
 - Swift and Xcode Command Line Tools to install from source or build the package.
 - Claude Code, Codex, and Antigravity CLI integrations are optional. Install the CLI or CLIs you want to use.
 
-## 🚀 Installation
+## Installation
 
 Clone the repository and run the installer:
 
@@ -86,13 +59,9 @@ again to configure its statusline.
 
 ## 🍅 Usage
 
-Open a terminal and run:
+Click the Pomodoro icon in the macOS menu bar, choose **25/5** or **50/10**, then click **Start**. The timer starts your break when focus ends. When the break finishes, choose **Start focus** whenever you are ready.
 
-```bash
-pomodoro
-```
-
-Select Start Pomodoro to begin. The focus timer automatically starts the appropriate break when it reaches zero. When the break finishes, the alarm panel lets you start the next Pomodoro when you're ready.
+Run `pomodoro` in a terminal to open the interactive CLI controls, or use these commands directly.
 
 | Command | Action |
 | --- | --- |
@@ -111,7 +80,7 @@ Select Start Pomodoro to begin. The focus timer automatically starts the appropr
 
 A mode change during an active interval takes effect with the next Pomodoro.
 
-## 📈 Activity dashboard
+## Activity dashboard
 
 Choose **Activity dashboard** from the macOS menu bar or run `pomodoro activity`.
 The dashboard opens in a compact native macOS panel at the upper-right corner of the
@@ -143,6 +112,32 @@ Agent icons identify their respective tools and are read from installed macOS
 apps when available. A locally supplied Codex icon can also be placed at
 `~/.local/share/pomodoro/codex-agent-icon.png`. The project does not bundle
 third-party application icons.
+
+## Terminal integrations
+
+```text
+🌿 main  ✨ 6.3-Astra  🧠 high  📊 █░░░░░░░░░ 12%  🗜 0  🍅 32:15 · 2/4
+```
+
+| Icon | Meaning |
+| --- | --- |
+| 📁 | Current working folder (Claude Code and Antigravity). |
+| 🌿 | Active Git branch, or short commit SHA when HEAD is detached. |
+| ✨ | Active model. |
+| 🧠 | Reasoning effort, when reported by the CLI. |
+| 📊 | Percentage of the context window currently used. The bar is 🟢 green below 60%, 🟡 yellow from 60%, and 🔴 red from 85%. |
+| 🗜 | Recorded conversation compactions. Availability depends on the CLI and its transcript format. |
+| 🍅 | Remaining focus time and current Pomodoro (for example, `2/4`). |
+| ☕ | Remaining break time after a completed Pomodoro. |
+| ⏸ | The shared timer is paused. |
+
+**Why compactions matter:** Compaction summarizes earlier conversation history to free context space. Important details or constraints can be lost in the process, even when context usage drops. Watching both 📊 and 🗜 helps you decide when to hand off a task or start a fresh agent session.
+
+### Terminal demo
+
+![Agent CLI Pomodoro demo showing the shared statusline and native alarm](demo/pomodoro_demo.gif)
+
+<img src="tomato-alarm.png" alt="Original exploding tomato illustration" width="112">
 
 ## 📁 Source files
 
