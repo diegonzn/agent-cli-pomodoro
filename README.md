@@ -4,9 +4,9 @@ Agent CLI Pomodoro helps you build more productive work habits while coding with
 
 [Install from source](#installation) · [Explore the dashboard](#activity-dashboard) · [Terminal integrations](#terminal-integrations)
 
-<img src="demo/activity-panel.png" alt="Compact macOS menu bar panel showing a running focus timer and seven days of activity" width="440">
+<img src="demo/activity-panel.png" alt="Compact macOS panel showing a running focus timer and seven days of activity" width="340"> <img src="demo/break-panel.png" alt="Break view showing a sleepy coffee cup and the remaining break time" width="340">
 
-*The menu bar panel with example activity.*
+*The menu bar panel during focus and during a break.*
 
 - **Focus from the menu bar.** Run 25/5 or 50/10 sessions, pause and resume, and take a 30-minute break after every four completed focus intervals.
 - **See your activity.** Explore Today, 7 days, or 30 days in the compact panel or desktop dashboard. Filter by project and agent, and see your busiest hours.
@@ -56,44 +56,9 @@ The installer automatically configures the statusline for Claude Code, Codex, an
 
 Allow notifications for Pomodoro in System Settings when prompted.
 
-## 🍅 Usage
-
-Click the Pomodoro icon in the macOS menu bar, choose **25/5** or **50/10**, then click **Start**. The timer starts your break when focus ends. When the break finishes, choose **Start focus** whenever you are ready.
-
-Run `pomodoro` in a terminal to open the interactive CLI controls, or use these commands directly.
-
-| Command | Action |
-| --- | --- |
-| `pomodoro menu` | Open the interactive controls |
-| `pomodoro start` | Start a focus session or resume a paused interval |
-| `pomodoro pause` | Pause the current interval |
-| `pomodoro resume` | Resume the current interval |
-| `pomodoro classic` | Select 25/5 mode |
-| `pomodoro extended` | Select 50/10 mode |
-| `pomodoro silence` | Silence the current alarm |
-| `pomodoro sound` | Test the alarm, notification and panel |
-| `pomodoro status` | Read the shared timer status |
-| `pomodoro history` | Show completed Pomodoros per day (`--days N` to adjust the range) |
-| `pomodoro activity` | Open the interactive activity dashboard |
-| `pomodoro reset` | Reset the timer and cycle count |
-
-A mode change during an active interval takes effect with the next Pomodoro.
-
 ## Activity dashboard
 
-Choose **Activity dashboard** from the macOS menu bar or run `pomodoro activity`.
-The dashboard opens in a compact native macOS panel at the upper-right corner of the
-active screen. Click the menu bar item to open or close it. The panel includes the
-live timer, today's completed count, and start/pause/resume and reset controls.
-Session mode choices appear when the timer is ready, and the stop-alarm action
-appears while an alarm is active. Right-click the menu bar item to access the original menu, and use the
-expand button for the desktop dashboard.
-When a focus interval ends with the compact panel open, the tomato briefly
-bursts into particles before the quiet countdown and sleepy coffee cup appear.
-With Reduce Motion enabled, the countdown appears directly. If the panel is closed, the
-native break reminder opens. At the end of a break, the panel opens automatically
-with the determined tomato and **Start focus**. Choose **View activity** to
-return to the dashboard. The native reminder serves as a fallback.
+Click the tomato in the menu bar, choose **25/5** or **50/10**, and click **Start**. Use the expand button for the desktop view. If the panel is open when focus ends, it switches to the break countdown. If it is closed, a native reminder opens. Choose **Start focus** when you are ready for another session.
 
 The dashboard offers today, seven-day, and thirty-day views, project and agent
 filters, daily focus charts, and a map of the busiest hours.
@@ -113,6 +78,8 @@ apps when available. A locally supplied Codex icon can also be placed at
 third-party application icons.
 
 ## Terminal integrations
+
+Run `pomodoro` for terminal controls and `pomodoro --help` for the command list.
 
 ```text
 🌿 main  ✨ 6.3-Astra  🧠 high  📊 █░░░░░░░░░ 12%  🗜 0  🍅 32:15 · 2/4
