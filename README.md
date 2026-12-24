@@ -2,7 +2,7 @@
 
 Agent CLI Pomodoro helps you build more productive work habits while coding with AI agents. Set aside time for focused work, track your focus sessions and CLI activity across projects, and take regular breaks so you can come back ready to focus again. The timer and activity dashboard live in your macOS menu bar.
 
-[Get the macOS installer](#installation) · [Explore the dashboard](#activity-dashboard) · [Terminal integrations](#terminal-integrations)
+[Installation](#installation) · [Explore the dashboard](#activity-dashboard) · [Terminal integrations](#terminal-integrations)
 
 <img src="demo/activity-panel.png" alt="Compact macOS panel showing a running focus timer and seven days of activity" width="340"> <img src="demo/break-panel.png" alt="Break view showing a sleepy coffee cup and the remaining break time" width="340">
 
@@ -17,50 +17,31 @@ Agent CLI Pomodoro helps you build more productive work habits while coding with
 - **Take a quiet break.** The timer starts your break automatically and prompts you when it is time to return.
 - **Keep the timer in your terminal.** Optional statuslines for Codex, Claude Code, and Antigravity CLI share the same clock.
 
-## 🧰 Requirements
-
-- macOS Ventura or later.
-- Python 3.11 or later.
-- Swift and Xcode Command Line Tools to install from source or build the package.
-- Claude Code, Codex, and Antigravity CLI integrations are optional.
-- For the Codex statusline, use [Codex CLI 0.171.0](https://github.com/openai/codex/releases/tag/rust-v0.171.0) or later.
-
 ## Installation
 
-**Download:** A prebuilt installer is not yet available on GitHub. You can install from source now or [build the `.dmg` and `.pkg`](#universal-installer-package).
+Requires macOS Ventura or later and Python 3.11 or later. A prebuilt installer is not yet available on GitHub.
 
-To install from source, clone the repository and run:
+1. Open the `.dmg` and drag **Agent CLI Pomodoro** into **Applications**.
+2. Open the app, click **Install Pomodoro**, and follow the macOS installer.
+3. Click the tomato in the menu bar to start a focus session.
 
-```bash
-git clone https://github.com/diegonzn/agent-cli-pomodoro.git
-cd agent-cli-pomodoro
-python3 install-pomodoro.py
-```
+The installer sets up the shared timer and statuslines for any supported CLIs it detects. Open a new terminal session to see the statusline. The Codex integration requires [Codex CLI 0.171.0](https://github.com/openai/codex/releases/tag/rust-v0.171.0) or later.
 
-The installer builds the native app with its built-in reminder, installs the shared timer, configures detected CLIs, and registers a macOS background agent. Existing settings are backed up before changes. For a custom Codex configuration directory, use the `CODEX_HOME` environment variable or pass `--codex-home /path/to/config-directory` (repeatable).
+<details>
+<summary>Install from source or build the installer</summary>
 
-### Universal installer package
+From a local checkout with Xcode Command Line Tools and Python 3.11+, run `python3 install-pomodoro.py`. For a custom Codex configuration directory, set `CODEX_HOME` or pass `--codex-home /path/to/config-directory`.
 
-Install the DMG build dependency, then build unsigned Intel and Apple Silicon `.pkg` and drag-and-drop `.dmg` installers from source:
+To build universal macOS installers for Intel and Apple Silicon:
 
 ```bash
 python3 -m pip install -r packaging/requirements.txt
 python3 packaging/build_pkg.py
 ```
 
-This creates `dist/Agent-CLI-Pomodoro-1.0.0-universal.pkg` and `dist/Agent-CLI-Pomodoro-1.0.0-universal.dmg`. The disk image contains Agent CLI Pomodoro and an Applications shortcut for a standard drag-and-drop install. The separate package installs the app in Applications, the CLI, and the background timer. The reminder is bundled inside the main app. The package requires Python 3.11 or later but includes prebuilt universal apps, so Xcode is not needed on the target Mac. Public distribution requires Developer ID signing and notarization.
+The `.dmg` and standalone `.pkg` are written to `dist/`. Local builds are not notarized. If your shell cannot find `pomodoro`, add `~/.local/bin` to your `PATH`.
 
-After dragging Agent CLI Pomodoro to Applications, open it to start a guided setup. Choose **Install Pomodoro** to open the standard macOS installer, which configures the timer, notifier, background services, and detected CLI integrations. The setup checks for Python 3.11 or later and links to its macOS installer when it is missing; no Terminal commands are needed.
-
-Ensure `~/.local/bin` is on your shell's `PATH`:
-
-```bash
-export PATH="$HOME/.local/bin:$PATH"
-```
-
-The installer automatically configures the statusline for Claude Code, Codex, and Antigravity CLI when detected, including installations managed by NVM. Open a new CLI session to see it. If you install another supported CLI later, run the Pomodoro installer again.
-
-Allow notifications for Pomodoro in System Settings when prompted.
+</details>
 
 ## Activity dashboard
 
