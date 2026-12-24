@@ -134,6 +134,9 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
 
     private func installationIsReady(home: URL) -> Bool {
         let launchAgents = home.appendingPathComponent("Library/LaunchAgents", isDirectory: true)
+        let receipt = home.appendingPathComponent(".local/share/pomodoro/menubar-build")
+        guard let build = Bundle.main.object(forInfoDictionaryKey: "PomodoroBuildHash") as? String,
+              (try? String(contentsOf: receipt, encoding: .utf8)) == build else { return false }
         return FileManager.default.isExecutableFile(atPath: timerCommand)
             && FileManager.default.fileExists(atPath: launchAgents
                 .appendingPathComponent("io.github.diegonzn.agent-cli-pomodoro.timer.plist").path)

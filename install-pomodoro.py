@@ -33,11 +33,11 @@ MENUBAR_EXTRA_SOURCES = (
 
 
 def write(target, content, mode=None):
-    """Back up the original once and replace it atomically."""
+    """Back up the original once and return whether the file changed."""
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists():
         if target.read_bytes() == content:
-            return
+            return False
         backup = target.with_name(target.name + ".bak-pomodoro")
         if not backup.exists():
             shutil.copy2(target, backup)
@@ -48,6 +48,7 @@ def write(target, content, mode=None):
         temporary = Path(stream.name)
     temporary.chmod(mode or 0o600)
     temporary.replace(target)
+    return True
 
 
 def app_build_hash(source, icon, extra_resources=(), architectures=(), extra_sources=()):
@@ -185,9 +186,8 @@ def install_prebuilt_app_bundle(app, prebuilt, source, icon, bundle_id, executab
     return app, True
 
 
-def install_notifier(home, prebuilt_apps=None, applications_dir=None):
-    applications_dir = applications_dir or home / "Applications"
-    app = applications_dir / "Pomodoro.app"
+def install_notifier(home, prebuilt_apps=None):
+    app = home / "Applications/Pomodoro.app"
     source = SOURCE / "PomodoroNotifier.swift"
     icon = SOURCE / "tomato-focus.icns"
     if prebuilt_apps is not None:
@@ -347,7 +347,7 @@ def install(home, codex_homes=(), prebuilt_apps=None, applications_dir=None):
                      for path, cli in ((claude_settings, "claude"), (agy_settings, "agy"))
                      if path.parent.exists() or cli_is_installed(home, cli)]
 
-    install_notifier(home, prebuilt_apps, applications_dir)
+    install_notifier(home, prebuilt_apps)
     menubar_app, menubar_updated = install_menubar(home, prebuilt_apps, applications_dir)
     timer_source = (SOURCE / "pomodoro.py").read_text()
     timer_source = re.sub(r"^#!.*\n", f"#!{PYTHON}\n", timer_source, count=1)
@@ -373,7 +373,7 @@ def install(home, codex_homes=(), prebuilt_apps=None, applications_dir=None):
     }))
     state_path = home / ".local/share/pomodoro/state.json"
     menubar_agent = home / "Library/LaunchAgents" / f"{MENUBAR_LABEL}.plist"
-    write(menubar_agent, plistlib.dumps({
+    menubar_agent_updated = write(menubar_agent, plistlib.dumps({
         "Label": MENUBAR_LABEL,
         "ProgramArguments": [
             str(menubar_app / "Contents/MacOS/PomodoroMenuBar"),
@@ -382,7 +382,10 @@ def install(home, codex_homes=(), prebuilt_apps=None, applications_dir=None):
         ],
         "RunAtLoad": True,
     }))
-    return agent, menubar_agent, menubar_updated
+    menubar_info = plistlib.loads((menubar_app / "Contents/Info.plist").read_bytes())
+    installation_updated = write(state_path.with_name("menubar-build"),
+                                 menubar_info["PomodoroBuildHash"].encode())
+    return agent, menubar_agent, menubar_updated or menubar_agent_updated or installation_updated
 
 
 def activate_agent(agent, home):
@@ -450,7 +453,7 @@ def main():
     parser.add_argument("--prebuilt-apps", type=Path,
                         help="Install matching prebuilt apps from this directory.")
     parser.add_argument("--applications-dir", type=Path,
-                        help="Install apps in this Applications directory.")
+                        help="Install or reuse the menu bar app in this Applications directory.")
     args = parser.parse_args()
     home = Path.home()
     agent, menubar_agent, menubar_updated = install(

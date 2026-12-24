@@ -15,7 +15,7 @@ esac
 
 console_uid=$(/usr/bin/id -u "$console_user")
 console_home=$(/usr/bin/dscl . -read "/Users/$console_user" NFSHomeDirectory | /usr/bin/awk '{print $2}')
-applications_directory="$console_home/Applications"
+menubar_directory="$console_home/Applications"
 
 bundle_matches_prebuilt() {
     local installed_bundle="$1"
@@ -33,7 +33,8 @@ bundle_matches_prebuilt() {
 
 if bundle_matches_prebuilt "/Applications/PomodoroBar.app" "$apps_directory/PomodoroBar.app"
 then
-    applications_directory="/Applications"
+    # Reuse only the matching menu bar app. The notifier is installed per user.
+    menubar_directory="/Applications"
 fi
 
 user_path="$console_home/.pyenv/shims:$console_home/.pyenv/bin:$console_home/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -68,4 +69,4 @@ fi
 /bin/launchctl asuser "$console_uid" /usr/bin/sudo -u "$console_user" /usr/bin/env \
     HOME="$console_home" PYENV_ROOT="$console_home/.pyenv" PATH="$user_path" \
     "$python" "$source_directory/install-pomodoro.py" \
-    --prebuilt-apps "$apps_directory" --applications-dir "$applications_directory"
+    --prebuilt-apps "$apps_directory" --applications-dir "$menubar_directory"

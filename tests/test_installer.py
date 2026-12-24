@@ -3,6 +3,7 @@
 import importlib.util
 import os
 from pathlib import Path
+import plistlib
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -16,6 +17,38 @@ spec.loader.exec_module(installer)
 
 
 class InstallerTests(unittest.TestCase):
+    def test_reused_system_menubar_keeps_notifier_in_user_applications(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = Path(temporary)
+            home = fixture / "user"
+            system_apps = fixture / "system-apps"
+            packaged = fixture / "packaged"
+            menubar = system_apps / "PomodoroBar.app"
+            (menubar / "Contents").mkdir(parents=True)
+            (menubar / "Contents/Info.plist").write_bytes(
+                plistlib.dumps({"PomodoroBuildHash": "matching-build"})
+            )
+
+            def reuse_or_install(app, *_args, **_kwargs):
+                return app, app != menubar
+
+            with patch.object(installer, "discover_codex", return_value=[]), \
+                    patch.object(installer, "cli_is_installed", return_value=False), \
+                    patch.object(installer, "install_prebuilt_app_bundle", side_effect=reuse_or_install) as copy:
+                _, agent, updated = installer.install(home, prebuilt_apps=packaged,
+                                                       applications_dir=system_apps)
+                self.assertTrue(updated)
+                self.assertEqual([call.args[0] for call in copy.call_args_list], [
+                    home / "Applications/Pomodoro.app", menubar,
+                ])
+                self.assertEqual(plistlib.loads(agent.read_bytes())["ProgramArguments"][0],
+                                 str(menubar / "Contents/MacOS/PomodoroMenuBar"))
+                self.assertEqual((home / ".local/share/pomodoro/menubar-build").read_text(),
+                                 "matching-build")
+                _, _, updated_again = installer.install(home, prebuilt_apps=packaged,
+                                                         applications_dir=system_apps)
+                self.assertFalse(updated_again)
+
     def test_detects_nvm_cli_without_an_interactive_shell(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)
