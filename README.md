@@ -1,6 +1,6 @@
 # 🍅 Agent CLI Pomodoro
 
-A native macOS focus timer and local activity dashboard for people who work with coding agents. Start a Pomodoro from the menu bar, then see when you focused and how your CLI activity changed across projects and agents.
+Agent CLI Pomodoro helps you build more productive work habits while coding with AI agents. Set aside time for focused work, track your focus sessions and CLI activity across projects, and take regular breaks so you can come back ready to focus again. The timer and activity dashboard live in your macOS menu bar.
 
 [Install from source](#installation) · [Explore the dashboard](#activity-dashboard) · [Terminal integrations](#terminal-integrations)
 
