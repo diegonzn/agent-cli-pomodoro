@@ -4,9 +4,9 @@ A native macOS focus timer and local activity dashboard for people who work with
 
 [Install from source](#installation) · [Explore the dashboard](#activity-dashboard) · [Terminal integrations](#terminal-integrations)
 
-![Native macOS activity dashboard showing a running focus timer, seven days of focus history, and CLI activity metrics](demo/activity-dashboard.png)
+<img src="demo/activity-panel.png" alt="Compact macOS menu bar panel showing a running focus timer and seven days of activity" width="440">
 
-*The desktop dashboard with example activity.*
+*The menu bar panel with example activity.*
 
 - **Focus from the menu bar.** Run 25/5 or 50/10 sessions, pause and resume, and take a 30-minute break after every four completed focus intervals.
 - **See your activity.** Explore Today, 7 days, or 30 days in the compact panel or desktop dashboard. Filter by project and agent, and see your busiest hours.
