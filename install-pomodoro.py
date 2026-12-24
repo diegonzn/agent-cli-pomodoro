@@ -189,7 +189,7 @@ def install_notifier(home, prebuilt_apps=None, applications_dir=None):
     applications_dir = applications_dir or home / "Applications"
     app = applications_dir / "Pomodoro.app"
     source = SOURCE / "PomodoroNotifier.swift"
-    icon = SOURCE / "tomato-alarm.icns"
+    icon = SOURCE / "tomato-focus.icns"
     if prebuilt_apps is not None:
         app, _ = install_prebuilt_app_bundle(
             app, prebuilt_apps / "Pomodoro.app", source, icon, NOTIFIER_ID,
@@ -209,7 +209,7 @@ def install_menubar(home, prebuilt_apps=None, applications_dir=None):
     app = applications_dir / "PomodoroBar.app"
     source = SOURCE / "PomodoroMenuBar.swift"
     extra_sources = tuple(SOURCE / name for name in MENUBAR_EXTRA_SOURCES)
-    icon = SOURCE / "tomato-alarm.icns"
+    icon = SOURCE / "tomato-focus.icns"
     extra_resources = (SOURCE / "tomato-menubar.png",)
     if prebuilt_apps is not None:
         return install_prebuilt_app_bundle(
@@ -352,12 +352,12 @@ def install(home, codex_homes=(), prebuilt_apps=None, applications_dir=None):
     timer_source = (SOURCE / "pomodoro.py").read_text()
     timer_source = re.sub(r"^#!.*\n", f"#!{PYTHON}\n", timer_source, count=1)
     write(executable, timer_source.encode(), 0o755)
-    for name in ("activity.py", "activity-template.html", "tomato-alarm.png"):
+    for name in ("activity.py", "activity-template.html", "tomato-focus.png"):
         write(home / ".local/share/pomodoro" / name, (SOURCE / name).read_bytes())
     write(home / ".local/share/pomodoro/codex-profiles.json",
           json.dumps([str(path.parent) for path, _, _ in configs]).encode(), 0o600)
-    write(home / ".local/share/pomodoro/tomato-alarm.icns",
-          (SOURCE / "tomato-alarm.icns").read_bytes(), 0o644)
+    write(home / ".local/share/pomodoro/tomato-focus.icns",
+          (SOURCE / "tomato-focus.icns").read_bytes(), 0o644)
     write(shell_footer, (SOURCE / "statusline-command.sh").read_bytes())
     for path, config, target in configs:
         write(target, (SOURCE / "context-footer.py").read_bytes())

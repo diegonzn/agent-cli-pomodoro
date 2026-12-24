@@ -17,7 +17,7 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
     private var setupWindow: NSWindow?
     private let timerPanelStore = TimerPanelStore()
     private var activityController: ActivityPanelController?
-    private var pendingActivity = false
+    private var pendingActivityURLs: [URL] = []
     private var launchingInstaller = false
     private let setSize = 4
 
@@ -28,6 +28,12 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
         let paused: Double?
         let mode: Int?
         let day: String?
+        let breakFinished: Bool?
+
+        private enum CodingKeys: String, CodingKey {
+            case phase, completed, deadline, paused, mode, day
+            case breakFinished = "break_finished"
+        }
     }
 
     private struct HistoryEntry: Decodable {
@@ -73,13 +79,32 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard urls.contains(where: { $0.scheme == "agent-cli-pomodoro" && $0.host == "activity" })
-        else { return }
-        if statusItem != nil {
-            openActivity()
-        } else {
-            pendingActivity = true
+        let requests = urls.filter { $0.scheme == "agent-cli-pomodoro" }
+        guard statusItem != nil else {
+            pendingActivityURLs.append(contentsOf: requests)
+            return
         }
+        handleActivityURLs(requests)
+    }
+
+    private func handleActivityURLs(_ urls: [URL]) {
+        if urls.contains(where: { $0.host == "activity" || isCurrentReturnRequest($0) }) {
+            refreshStatus()
+            openActivity()
+        }
+    }
+
+    private func isCurrentReturnRequest(_ url: URL) -> Bool {
+        guard url.host == "return-to-focus",
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              let path = items.first(where: { $0.name == "state" })?.value,
+              let expiration = items.first(where: { $0.name == "expires" })?.value,
+              let deadline = Double(expiration),
+              deadline > Date().timeIntervalSince1970,
+              URL(fileURLWithPath: path).resolvingSymlinksInPath() == stateURL.resolvingSymlinksInPath()
+        else { return false }
+        let state = loadState()
+        return state.phase == "ready" && state.breakFinished == true
     }
 
     private func startMenuBar() {
@@ -95,9 +120,9 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
         menu.autoenablesItems = false
 
         refreshStatus()
-        if pendingActivity {
-            pendingActivity = false
-            openActivity()
+        if !pendingActivityURLs.isEmpty {
+            handleActivityURLs(pendingActivityURLs)
+            pendingActivityURLs.removeAll()
         }
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             self?.refreshStatus()
@@ -326,13 +351,15 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
                         deadline: nil,
                         paused: nil,
                         mode: state.mode ?? 50,
-                        day: today
+                        day: today,
+                        breakFinished: nil
                     )
                 }
             }
             return state
         }
-        return TimerState(phase: "ready", completed: 0, deadline: nil, paused: nil, mode: 50, day: today)
+        return TimerState(phase: "ready", completed: 0, deadline: nil, paused: nil, mode: 50,
+                          day: today, breakFinished: nil)
     }
 
     private func loadHistory() -> [String: HistoryEntry] {
@@ -366,10 +393,30 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
 
     private func tomatoImage() -> NSImage? {
         guard let url = Bundle.main.url(forResource: "tomato-menubar", withExtension: "png"),
-              let image = NSImage(contentsOf: url) else {
+              let silhouette = NSImage(contentsOf: url) else {
             return nil
         }
-        image.size = NSSize(width: 17, height: 17)
+        let image = NSImage(size: NSSize(width: 17, height: 17), flipped: true) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.saveGState()
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+            silhouette.draw(in: rect, from: .zero, operation: .sourceOver,
+                            fraction: 1, respectFlipped: true, hints: nil)
+            context.setBlendMode(.destinationOut)
+            context.setStrokeColor(NSColor.black.cgColor)
+            context.setLineWidth(1.2)
+            context.setLineCap(.round)
+            context.move(to: CGPoint(x: 4.2, y: 8.2))
+            context.addLine(to: CGPoint(x: 7, y: 9.5))
+            context.move(to: CGPoint(x: 10, y: 9.5))
+            context.addLine(to: CGPoint(x: 12.8, y: 8.2))
+            context.move(to: CGPoint(x: 7.1, y: 12.3))
+            context.addQuadCurve(to: CGPoint(x: 10.2, y: 11.7), control: CGPoint(x: 8.9, y: 13.1))
+            context.strokePath()
+            context.endTransparencyLayer()
+            context.restoreGState()
+            return true
+        }
         image.isTemplate = true
         return image
     }
@@ -393,14 +440,16 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
         let today = todayString(now: now)
         let todayEntry = history[today] ?? HistoryEntry(count: 0, minutes: 0)
         let todayCount = todayEntry.count
+        let intervalAlarmActive = FileManager.default.fileExists(atPath: alarmActiveURL.path)
         let snapshot = TimerPanelSnapshot(
             phase: state.phase,
             clock: state.phase == "ready" ? formatClock((state.mode ?? 50) * 60)
                 : formatClock(remainingSeconds(for: state, now: now.timeIntervalSince1970)),
             paused: state.paused != nil, mode: state.mode ?? 50, completed: state.completed,
             todayCount: todayCount, todayMinutes: todayEntry.minutes, day: today,
-            alarmActive: FileManager.default.fileExists(atPath: alarmActiveURL.path)
-                || FileManager.default.fileExists(atPath: testAlarmActiveURL.path)
+            alarmActive: intervalAlarmActive || FileManager.default.fileExists(atPath: testAlarmActiveURL.path),
+            intervalAlarmActive: intervalAlarmActive,
+            breakFinished: state.breakFinished == true
         )
         let previous = timerPanelStore.snapshot
         if previous != snapshot {

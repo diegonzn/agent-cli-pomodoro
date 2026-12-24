@@ -200,7 +200,7 @@ def dashboard(home, directory, history, template):
     payload = json.dumps(data, ensure_ascii=True).replace("<", "\\u003c")
     output = directory / "activity.html"
     atomic_write(directory / "activity-report.json", payload)
-    logo = base64.b64encode((template.parent / "tomato-alarm.png").read_bytes()).decode("ascii")
+    logo = base64.b64encode((template.parent / "tomato-focus.png").read_bytes()).decode("ascii")
     page = template.read_text().replace("/*ACTIVITY_DATA*/", payload)
     atomic_write(output, page.replace("/*BRAND_ICON*/", logo))
     return output

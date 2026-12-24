@@ -28,8 +28,8 @@ SOURCE_FILES = (
     "install-pomodoro.py",
     "pomodoro.py",
     "statusline-command.sh",
-    "tomato-alarm.icns",
-    "tomato-alarm.png",
+    "tomato-focus.icns",
+    "tomato-focus.png",
     "tomato-menubar.png",
 )
 
@@ -88,7 +88,7 @@ def build_package(output, version):
             installer,
             apps_directory / "Pomodoro.app",
             "PomodoroNotifier.swift",
-            "tomato-alarm.icns",
+            "tomato-focus.icns",
             installer.NOTIFIER_ID,
             "Pomodoro",
             "PomodoroNotifier",
@@ -98,7 +98,7 @@ def build_package(output, version):
             installer,
             apps_directory / "PomodoroBar.app",
             "PomodoroMenuBar.swift",
-            "tomato-alarm.icns",
+            "tomato-focus.icns",
             installer.MENUBAR_ID,
             "PomodoroBar",
             "PomodoroMenuBar",

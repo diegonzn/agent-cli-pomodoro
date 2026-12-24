@@ -13,12 +13,14 @@ struct TimerPanelSnapshot: Equatable {
     var todayMinutes = 0
     var day = ""
     var alarmActive = false
+    var intervalAlarmActive = false
+    var breakFinished = false
 
     var action: String { phase == "ready" ? "start" : paused ? "resume" : "pause" }
     var actionLabel: String { phase == "ready" ? "Start" : paused ? "Resume" : "Pause" }
     var actionIcon: String { action == "pause" ? "pause.fill" : "play.fill" }
     var phaseLabel: String {
-        if phase == "ready" { return "Ready to focus" }
+        if phase == "ready" { return intervalAlarmActive ? "Break finished" : "Ready to focus" }
         if paused { return phase == "break" ? "Break paused" : "Focus paused" }
         return phase == "break" ? "Break time" : "Focusing"
     }
@@ -32,11 +34,9 @@ struct TimerPanelControls: View {
     @ObservedObject var store: TimerPanelStore
     let onCommand: (String) -> Void
     private let coral = Color(red: 0.78, green: 0.34, blue: 0.24)
-    private let green = Color(red: 0.25, green: 0.52, blue: 0.42)
-
     var body: some View {
         let state = store.snapshot
-        let color = state.phase == "ready" ? Color.secondary : state.phase == "break" ? green : coral
+        let color = state.phase == "ready" ? Color.secondary : coral
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 5) {
@@ -118,5 +118,167 @@ struct TimerPanelControls: View {
         }.buttonStyle(.plain)
         .accessibilityLabel(mode == 25 ? "Classic 25/5" : "Extended 50/10")
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+struct BreakPanelControls: View {
+    @ObservedObject var store: TimerPanelStore
+    let onCommand: (String) -> Void
+    private let green = Color(red: 0.25, green: 0.52, blue: 0.42)
+
+    var body: some View {
+        let state = store.snapshot
+        VStack(spacing: 12) {
+            RestCoffeeMark()
+                .accessibilityHidden(true)
+            Text(state.clock)
+                .font(.system(size: 56, weight: .medium, design: .monospaced))
+                .monospacedDigit()
+                .accessibilityLabel("Break remaining: \(state.clock)")
+            Text(state.paused ? "Break paused" : "Take a break")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            HStack(spacing: 16) {
+                Button {
+                    onCommand(state.action)
+                } label: {
+                    Label(state.paused ? "Resume break" : "Pause break", systemImage: state.actionIcon)
+                }
+                .buttonStyle(.borderless)
+                if state.alarmActive {
+                    Button {
+                        onCommand("silence")
+                    } label: {
+                        Label("Stop alarm", systemImage: "bell.slash")
+                    }
+                }
+            }
+            .font(.subheadline)
+            .frame(height: 32)
+            .padding(.top, 6)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            RadialGradient(colors: [green.opacity(0.14), .clear],
+                           center: .center, startRadius: 12, endRadius: 245)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+struct FocusReturnControls: View {
+    @ObservedObject var store: TimerPanelStore
+    let onCommand: (String) -> Void
+    let onViewActivity: () -> Void
+    private let coral = Color(red: 0.85, green: 0.36, blue: 0.27)
+
+    var body: some View {
+        VStack(spacing: 14) {
+            FocusTomatoMark()
+                .accessibilityHidden(true)
+            Text("Ready to focus?").font(.largeTitle.weight(.semibold))
+            Text("\(store.snapshot.mode) min focus session")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Button {
+                onCommand("start")
+            } label: {
+                Label("Start focus", systemImage: "play.fill")
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(coral)
+            .controlSize(.large)
+            .padding(.top, 6)
+            HStack(spacing: 16) {
+                Button("View activity", action: onViewActivity)
+                if store.snapshot.alarmActive {
+                    Button("Stop alarm") { onCommand("silence") }
+                }
+            }
+            .buttonStyle(.borderless)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            RadialGradient(colors: [coral.opacity(0.12), .clear],
+                           center: .center, startRadius: 12, endRadius: 245)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+struct FocusTomatoMark: View {
+    var body: some View {
+        Canvas { context, _ in
+            let tomato = Path(ellipseIn: CGRect(x: 5, y: 17, width: 70, height: 55))
+            context.fill(tomato, with: .color(Color(red: 0.85, green: 0.36, blue: 0.27)))
+            let leaves = Path { path in
+                path.move(to: CGPoint(x: 40, y: 23))
+                path.addQuadCurve(to: CGPoint(x: 21, y: 15), control: CGPoint(x: 26, y: 29))
+                path.addQuadCurve(to: CGPoint(x: 37, y: 17), control: CGPoint(x: 30, y: 11))
+                path.addQuadCurve(to: CGPoint(x: 38, y: 6), control: CGPoint(x: 34, y: 9))
+                path.addQuadCurve(to: CGPoint(x: 43, y: 17), control: CGPoint(x: 45, y: 10))
+                path.addQuadCurve(to: CGPoint(x: 60, y: 15), control: CGPoint(x: 49, y: 11))
+                path.addQuadCurve(to: CGPoint(x: 40, y: 23), control: CGPoint(x: 54, y: 29))
+            }
+            context.fill(leaves, with: .color(Color(red: 0.27, green: 0.58, blue: 0.43)))
+            let expression = Path { path in
+                path.move(to: CGPoint(x: 22, y: 34))
+                path.addLine(to: CGPoint(x: 34, y: 40))
+                path.move(to: CGPoint(x: 46, y: 40))
+                path.addLine(to: CGPoint(x: 58, y: 34))
+                path.move(to: CGPoint(x: 28, y: 44))
+                path.addLine(to: CGPoint(x: 28, y: 46))
+                path.move(to: CGPoint(x: 52, y: 44))
+                path.addLine(to: CGPoint(x: 52, y: 46))
+                path.move(to: CGPoint(x: 36, y: 55))
+                path.addQuadCurve(to: CGPoint(x: 48, y: 52), control: CGPoint(x: 44, y: 58))
+            }
+            context.stroke(expression, with: .color(Color(red: 0.24, green: 0.10, blue: 0.08)),
+                           style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+        }
+        .frame(width: 80, height: 76)
+    }
+}
+
+private struct RestCoffeeMark: View {
+    private let green = Color(red: 0.37, green: 0.64, blue: 0.53)
+
+    var body: some View {
+        Canvas { context, _ in
+            let cup = CGRect(x: 10, y: 20, width: 42, height: 32)
+            let outline = StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round)
+            let mug = Path(roundedRect: cup, cornerRadius: 8)
+            context.fill(mug, with: .color(green.opacity(0.16)))
+            context.stroke(mug, with: .color(green), style: outline)
+            let handle = Path { path in
+                path.move(to: CGPoint(x: 52, y: 28))
+                path.addCurve(to: CGPoint(x: 52, y: 43), control1: CGPoint(x: 67, y: 24),
+                              control2: CGPoint(x: 67, y: 45))
+                path.move(to: CGPoint(x: 7, y: 57))
+                path.addLine(to: CGPoint(x: 57, y: 57))
+            }
+            context.stroke(handle, with: .color(green), style: outline)
+            let face = Path { path in
+                for x in [19.0, 35.0] {
+                    path.move(to: CGPoint(x: x, y: 34))
+                    path.addQuadCurve(to: CGPoint(x: x + 8, y: 34),
+                                      control: CGPoint(x: x + 4, y: 38))
+                }
+                path.move(to: CGPoint(x: 28, y: 41))
+                path.addQuadCurve(to: CGPoint(x: 34, y: 41), control: CGPoint(x: 31, y: 45))
+            }
+            context.stroke(face, with: .color(.primary.opacity(0.72)), style: outline)
+            let steam = Path { path in
+                for x in [24.0, 36.0] {
+                    path.move(to: CGPoint(x: x, y: 15))
+                    path.addCurve(to: CGPoint(x: x, y: 4), control1: CGPoint(x: x - 7, y: 11),
+                                  control2: CGPoint(x: x + 6, y: 9))
+                }
+            }
+            context.stroke(steam, with: .color(green.opacity(0.65)), style: outline)
+        }
+        .frame(width: 68, height: 61)
     }
 }

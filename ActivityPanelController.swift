@@ -1,6 +1,8 @@
 // Copyright (C) 2026 Diego Nunez Necochea (diegon)
 // SPDX-License-Identifier: GPL-3.0-only
 import AppKit
+import Combine
+import Darwin
 import Foundation
 import SwiftUI
 import QuartzCore
@@ -20,6 +22,7 @@ final class ActivityPanelController {
     private var activityPanel: NSPanel?
     private var closingActivityPanel = false
     private var loadingActivity = false
+    private var panelLock: Int32 = -1
 
     init(timerCommand: String, stateURL: URL, timerStore: TimerPanelStore,
          onCommand: @escaping (String) -> Void) {
@@ -30,6 +33,28 @@ final class ActivityPanelController {
     }
 
     var isPanelVisible: Bool { activityPanel?.isVisible == true }
+
+    deinit {
+        releasePanelLock()
+    }
+
+    private func acquirePanelLock() {
+        guard panelLock == -1 else { return }
+        let path = stateURL.deletingPathExtension().appendingPathExtension("panel-lock").path
+        let descriptor = open(path, O_CREAT | O_RDWR | O_CLOEXEC, S_IRUSR | S_IWUSR)
+        guard descriptor >= 0 else { return }
+        if flock(descriptor, LOCK_EX | LOCK_NB) == 0 {
+            panelLock = descriptor
+        } else {
+            close(descriptor)
+        }
+    }
+
+    private func releasePanelLock() {
+        guard panelLock >= 0 else { return }
+        close(panelLock)
+        panelLock = -1
+    }
 
     func refreshIfVisible() {
         if isPanelVisible || activityWindow?.isVisible == true {
@@ -88,10 +113,12 @@ final class ActivityPanelController {
                 panel.animator().setFrame(frame, display: true)
             }
         }
+        acquirePanelLock()
         refreshActivityReport()
     }
 
     func hidePanel(animated: Bool = true) {
+        releasePanelLock()
         guard let panel = activityPanel, panel.isVisible else { return }
         if !animated || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             closingActivityPanel = false
@@ -204,7 +231,23 @@ private final class ActivityStore: ObservableObject {
 }
 
 private struct ActivitySurface: View {
+    private enum TimerScene {
+        case activity, resting, returnToFocus
+
+        init(_ snapshot: TimerPanelSnapshot) {
+            if snapshot.phase == "break" {
+                self = .resting
+            } else if snapshot.phase == "ready" && (snapshot.breakFinished || snapshot.intervalAlarmActive) {
+                self = .returnToFocus
+            } else {
+                self = .activity
+            }
+        }
+    }
+
     @ObservedObject var store: ActivityStore
+    @State private var scene = TimerScene.activity
+    @State private var showActivity = false
     let timerStore: TimerPanelStore
     let onExpand: (() -> Void)?
     let onClose: (() -> Void)?
@@ -212,6 +255,7 @@ private struct ActivitySurface: View {
     let onRetry: () -> Void
 
     var body: some View {
+        let showDashboard = scene == .activity || (scene == .returnToFocus && showActivity)
         VStack(spacing: 0) {
             VStack(spacing: 10) {
                 HStack(spacing: 8) {
@@ -232,27 +276,49 @@ private struct ActivitySurface: View {
                             .accessibilityLabel("Close activity")
                     }
                 }
-                TimerPanelControls(store: timerStore, onCommand: onCommand)
+                if showDashboard {
+                    TimerPanelControls(store: timerStore, onCommand: onCommand)
+                }
             }
             .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 10)
             .frame(maxWidth: 1260)
             Divider()
-            if let report = store.report {
-                ActivityDashboard(report: report, refreshFailed: store.failed)
-            } else if store.failed {
-                VStack(spacing: 14) {
-                    Image(systemName: "exclamationmark.triangle").font(.largeTitle)
-                    Text("Unable to load activity").font(.headline)
-                    Button("Try again", action: onRetry)
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                VStack(spacing: 14) {
-                    ProgressView().controlSize(.large)
-                    Text("Loading activity…").foregroundStyle(.secondary)
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            ZStack {
+                activityContent
+                    .opacity(showDashboard ? 1 : 0)
+                    .accessibilityHidden(!showDashboard)
+                    .allowsHitTesting(showDashboard)
+                if scene == .resting {
+                    BreakPanelControls(store: timerStore, onCommand: onCommand)
+                } else if scene == .returnToFocus && !showActivity {
+                    FocusReturnControls(store: timerStore, onCommand: onCommand) {
+                        showActivity = true
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
+        .onReceive(timerStore.$snapshot.map(TimerScene.init).removeDuplicates()) {
+            scene = $0
+            showActivity = false
+        }
+    }
+
+    @ViewBuilder private var activityContent: some View {
+        if let report = store.report {
+            ActivityDashboard(report: report, refreshFailed: store.failed)
+        } else if store.failed {
+            VStack(spacing: 14) {
+                Image(systemName: "exclamationmark.triangle").font(.largeTitle)
+                Text("Unable to load activity").font(.headline)
+                Button("Try again", action: onRetry)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            VStack(spacing: 14) {
+                ProgressView().controlSize(.large)
+                Text("Loading activity…").foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
     }
 }

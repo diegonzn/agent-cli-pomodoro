@@ -36,9 +36,9 @@ A shared Pomodoro timer and unified statusline for AI coding CLIs, including Cla
 - 🔔 Native macOS notifications and an audible alarm at the end of focus and rest.
 - 🧭 Optional menu bar countdown showing today's completed count and recent daily history.
 - 📈 Local activity dashboard with focus history, CLI interactions, active sessions, project and agent breakdowns, and hourly activity.
-- 🖥️ A centered alarm panel with a live countdown and intuitive controls.
+- 🖥️ A quiet break screen, a return-to-focus prompt, and a native reminder when needed.
 
-<img src="tomato-alarm.png" alt="Exploding tomato alarm icon" width="112">
+<img src="tomato-alarm.png" alt="Original exploding tomato illustration" width="112">
 
 ## 🧰 Requirements
 
@@ -120,8 +120,14 @@ live timer, today's completed count, and start/pause/resume and reset controls.
 Session mode choices appear when the timer is ready, and the stop-alarm action
 appears while an alarm is active. Right-click the menu bar item to access the original menu, and use the
 expand button for the desktop dashboard.
-It offers today, seven-day, and thirty-day views, project
-and agent filters, daily focus charts, and a map of the busiest hours.
+When a focus interval ends with the compact panel open, activity metrics give
+way to a quiet countdown with a sleepy coffee cup. If the panel is closed, the
+native break reminder opens. At the end of a break, the panel opens automatically
+with the determined tomato and **Start focus**. Choose **View activity** to
+return to the dashboard. The native reminder serves as a fallback.
+
+The dashboard offers today, seven-day, and thirty-day views, project and agent
+filters, daily focus charts, and a map of the busiest hours.
 It reads local Codex, Claude Code, and Antigravity CLI input histories. Completed
 Codex turn timestamps supply the runtime and parallel-session metrics.
 Focus totals come from the shared timer and cover all projects and agents.
@@ -151,9 +157,9 @@ third-party application icons.
 | `ActivityReport.swift` | Decoded activity report and derived statistics |
 | `ActivityDashboard.swift` | Dashboard layout, project and agent filters, and rankings |
 | `ActivityCharts.swift` | Focus charts, hourly activity, and metric cards |
-| `tomato-alarm.png` | Source illustration |
-| `tomato-alarm.icns` | macOS application icon |
-| `tomato-menubar.png` | Monochrome menu bar tomato icon |
+| `tomato-alarm.png`, `tomato-alarm.icns` | Original artwork kept in the repository |
+| `tomato-focus.png`, `tomato-focus.icns` | Determined tomato for the browser report and macOS apps |
+| `tomato-menubar.png` | Template silhouette for the monochrome menu bar icon |
 | `statusline-command.sh` | Claude Code and agy statusline adapter |
 | `context-footer.py` | Codex MCP statusline provider |
 | `install-pomodoro.py` | macOS installer |
@@ -161,6 +167,8 @@ third-party application icons.
 The timer stores its state and daily history under `~/.local/share/pomodoro/` and can continue while the CLI sessions are closed. Completed cycles reset automatically at the start of a new local day while keeping your preferred mode and daily history.
 
 ## 🧪 Development checks
+
+See [native macOS UI checks](docs/native-macos-checks.md) for window and reminder previews.
 
 Run the timer and history tests, then the native statistics checks:
 

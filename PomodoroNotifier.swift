@@ -109,7 +109,7 @@ final class PomodoroNotifier: NSObject, NSApplicationDelegate, NSWindowDelegate,
         window.level = .floating
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
-        let tomato = Bundle.main.url(forResource: "tomato-alarm", withExtension: "icns")
+        let tomato = Bundle.main.url(forResource: "tomato-focus", withExtension: "icns")
             .flatMap { NSImage(contentsOf: $0) } ?? NSApp.applicationIconImage
         NSApp.setActivationPolicy(.regular)
         NSApp.applicationIconImage = tomato
@@ -141,7 +141,7 @@ final class PomodoroNotifier: NSObject, NSApplicationDelegate, NSWindowDelegate,
         text.spacing = 6
 
         let countdown = NSTextField(labelWithString: "--:--")
-        countdown.font = .monospacedDigitSystemFont(ofSize: 52, weight: .semibold)
+        countdown.font = .monospacedSystemFont(ofSize: 52, weight: .semibold)
         countdown.alignment = .center
         countdownLabel = countdown
         let caption = NSTextField(labelWithString: "Timer")
