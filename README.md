@@ -35,6 +35,7 @@ A shared Pomodoro timer and unified statusline for AI coding CLIs, including Cla
 - 📊 Context usage, compaction count, active model, reasoning effort, and Git branch in the statusline.
 - 🔔 Native macOS notifications and an audible alarm at the end of focus and rest.
 - 🧭 Optional menu bar countdown showing today's completed count and recent daily history.
+- 📈 Local activity dashboard with focus history, CLI interactions, active sessions, project and agent breakdowns, and hourly activity.
 - 🖥️ A centered alarm panel with a live countdown and intuitive controls.
 
 <img src="tomato-alarm.png" alt="Exploding tomato alarm icon" width="112">
@@ -101,17 +102,51 @@ Select Start Pomodoro to begin. The focus timer automatically starts the appropr
 | `pomodoro sound` | Test the alarm, notification and panel |
 | `pomodoro status` | Read the shared timer status |
 | `pomodoro history` | Show completed Pomodoros per day (`--days N` to adjust the range) |
+| `pomodoro activity` | Open the interactive activity dashboard |
 | `pomodoro reset` | Reset the timer and cycle count |
 
 A mode change during an active interval takes effect with the next Pomodoro.
+
+## 📈 Activity dashboard
+
+Choose **Activity dashboard** from the macOS menu bar or run `pomodoro activity`.
+The dashboard opens in a compact native macOS panel at the upper-right corner of the
+active screen. Click the menu bar item to open or close it. The panel includes the
+live timer, today's completed count, and start/pause/resume and reset controls.
+Session mode choices appear when the timer is ready, and the stop-alarm action
+appears while an alarm is active. Right-click the menu bar item to access the original menu, and use the
+expand button for the desktop dashboard.
+It offers today, seven-day, and thirty-day views, project
+and agent filters, daily focus charts, and a map of the busiest hours.
+It reads local Codex, Claude Code, and Antigravity CLI input histories. Completed
+Codex turn timestamps supply the runtime and parallel-session metrics.
+Focus totals come from the shared timer and cover all projects and agents.
+Reopen the dashboard to refresh the data. The generated page and incremental
+cache contain timestamps, project paths, session identifiers and durations,
+without prompt or response content. They stay under `~/.local/share/pomodoro/`.
+
+Use `pomodoro activity --browser` to open the responsive HTML report in a browser,
+or `pomodoro activity --no-open` to generate it without opening a window.
+
+Agent icons identify their respective tools and are read from installed macOS
+apps when available. A locally supplied Codex icon can also be placed at
+`~/.local/share/pomodoro/codex-agent-icon.png`. The project does not bundle
+third-party application icons.
 
 ## 📁 Source files
 
 | File | Purpose |
 | --- | --- |
 | `pomodoro.py` | Shared timer, commands, menu, and alarm |
+| `activity.py` | Local CLI history collection and report generation |
+| `activity-template.html` | Interactive activity dashboard |
 | `PomodoroNotifier.swift` | Native notification application and alarm panel |
 | `PomodoroMenuBar.swift` | macOS menu bar item showing countdown, daily history, and quick controls |
+| `ActivityPanelController.swift` | Native activity panel, desktop window, and report refresh |
+| `TimerPanelControls.swift` | Native timer controls and live timer state |
+| `ActivityReport.swift` | Decoded activity report and derived statistics |
+| `ActivityDashboard.swift` | Dashboard layout, project and agent filters, and rankings |
+| `ActivityCharts.swift` | Focus charts, hourly activity, and metric cards |
 | `tomato-alarm.png` | Source illustration |
 | `tomato-alarm.icns` | macOS application icon |
 | `tomato-menubar.png` | Monochrome menu bar tomato icon |
@@ -120,6 +155,16 @@ A mode change during an active interval takes effect with the next Pomodoro.
 | `install-pomodoro.py` | macOS installer |
 
 The timer stores its state and daily history under `~/.local/share/pomodoro/` and can continue while the CLI sessions are closed. Completed cycles reset automatically at the start of a new local day while keeping your preferred mode and daily history.
+
+## 🧪 Development checks
+
+Run the timer and history tests, then the native statistics checks:
+
+```bash
+python3 -m unittest discover -s tests -v
+swiftc ActivityReport.swift tests/ActivityStatisticsTests.swift -o /tmp/pomodoro-statistics-tests
+/tmp/pomodoro-statistics-tests
+```
 
 ## 📜 Author and license
 

@@ -360,10 +360,14 @@ def menu():
             "2": ("silence", "Stop alarm"),
             "3": ("history", "Daily history"),
             "4": ("settings", "Settings"),
+            "5": ("activity", "Activity dashboard"),
             "0": (None, "Exit"),
         })
         if selected == "history":
             print(f"\n{format_history(now=now)}")
+            continue
+        if selected == "activity":
+            open_activity()
             continue
         if selected != "settings":
             return selected
@@ -379,13 +383,46 @@ def menu():
             return selected
 
 
+def open_activity(open_window=True, browser=False):
+    if open_window and not browser:
+        try:
+            result = subprocess.run(
+                ["open", "-b", "io.github.diegonzn.agent-cli-pomodoro.menubar",
+                 "agent-cli-pomodoro://activity"],
+                capture_output=True, check=False,
+            )
+            if result.returncode == 0:
+                return
+        except OSError:
+            pass
+    source = Path(__file__).resolve().parent
+    if not (source / "activity.py").is_file():
+        source = Path.home() / ".local/share/pomodoro"
+    sys.path.insert(0, str(source))
+    from activity import dashboard
+    try:
+        STATE.parent.mkdir(parents=True, exist_ok=True)
+        with STATE.with_suffix(".activity-lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            output = dashboard(Path.home(), STATE.parent, load_history(), source / "activity-template.html")
+        print(output)
+        if open_window:
+            subprocess.run(["open", str(output)], check=True)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"Could not open activity dashboard: {error}") from error
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", nargs="?", default="menu" if sys.stdin.isatty() else "status",
                         choices=["start", "pause", "resume", "reset", "status", "menu",
-                                 "classic", "extended", "sound", "silence", "history", "tick"])
+                                 "classic", "extended", "sound", "silence", "history", "activity", "tick"])
     parser.add_argument("--days", type=int, default=14,
                         help="Number of days to show with the history command.")
+    parser.add_argument("--no-open", action="store_true",
+                        help="Generate the activity report without opening a window.")
+    parser.add_argument("--browser", action="store_true",
+                        help="Open the activity report in the default browser.")
     args = parser.parse_args()
     command = args.command
     if command == "menu":
@@ -394,6 +431,9 @@ def main():
             return
     if command == "history":
         print(format_history(days=args.days))
+        return
+    if command == "activity":
+        open_activity(open_window=not args.no_open, browser=args.browser)
         return
     if command == "sound":
         notify("This is a test alarm.", action="test")

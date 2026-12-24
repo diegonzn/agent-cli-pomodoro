@@ -16,12 +16,20 @@ SOURCE_FILES = (
     "LICENSE",
     "PomodoroMenuBar.swift",
     "PomodoroNotifier.swift",
+    "ActivityPanelController.swift",
+    "ActivityReport.swift",
+    "ActivityDashboard.swift",
+    "ActivityCharts.swift",
+    "TimerPanelControls.swift",
     "README.md",
+    "activity.py",
+    "activity-template.html",
     "context-footer.py",
     "install-pomodoro.py",
     "pomodoro.py",
     "statusline-command.sh",
     "tomato-alarm.icns",
+    "tomato-alarm.png",
     "tomato-menubar.png",
 )
 
@@ -43,7 +51,8 @@ def copy_sources(destination):
 
 
 def build_app(installer, destination, source_name, icon_name, bundle_id,
-              display_name, executable_name, extra_resources=(), allow_known_exec=False):
+              display_name, executable_name, extra_resources=(), allow_known_exec=False,
+              extra_sources=()):
     app, _ = installer.build_app_bundle(
         destination,
         ROOT / source_name,
@@ -54,6 +63,7 @@ def build_app(installer, destination, source_name, icon_name, bundle_id,
         allow_known_exec=allow_known_exec,
         extra_resources=tuple(ROOT / name for name in extra_resources),
         architectures=ARCHITECTURES,
+        extra_sources=tuple(ROOT / name for name in extra_sources),
     )
     binary = app / "Contents/MacOS" / executable_name
     architectures = set(subprocess.check_output(
@@ -93,6 +103,7 @@ def build_package(output, version):
             "PomodoroBar",
             "PomodoroMenuBar",
             extra_resources=("tomato-menubar.png",),
+            extra_sources=installer.MENUBAR_EXTRA_SOURCES,
         )
         temporary_package = Path(temporary) / output.name
         subprocess.run([

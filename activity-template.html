@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent CLI Pomodoro · Activity</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f1ef;color:#232322;font-family:-apple-system,BlinkMacSystemFont,"Inter",sans-serif;font-size:15px;line-height:1.4}button,select{font:inherit;color:inherit}button{cursor:pointer}button:focus-visible,select:focus-visible{outline:2px solid #a34532;outline-offset:3px}[hidden]{display:none!important}
+.phone{--accent:#da6049;--surface:#fff;--track:#f0efed;--ink:#232322;--muted:#737471;--a1:#478779;--a2:#c58b44;--a3:#6f78a9;width:min(100%,430px);min-height:100dvh;margin:auto;background:white;position:relative;box-shadow:0 0 0 1px #dedbd7,0 12px 50px #00000008}
+.top{display:flex;justify-content:space-between;align-items:center;padding:15px 25px;color:#252525;font-size:12px;font-weight:650}.signal{letter-spacing:2px}
+main{padding:8px 22px 36px}.heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0 18px}h1{font-size:33px;letter-spacing:-1.5px;line-height:1.1;margin:0;font-weight:760}h2{font-size:19px;letter-spacing:-.5px;margin:0;font-weight:700}p{margin:0}.sub{font-size:13px;color:var(--muted);margin-top:4px}.filter-button{background:white;border:1px solid #dedbd7;border-radius:11px;padding:10px 12px;display:flex;gap:7px;align-items:center;font-weight:600;font-size:13px;min-height:42px}.filter-button svg{width:17px;height:17px}.filter-panel{padding:12px;background:#f6f5f3;border-radius:11px;margin-bottom:14px;display:grid;gap:9px}.filter-panel label{display:flex;align-items:center;justify-content:space-between;font-size:13px}.filter-panel select{max-width:190px;border:1px solid #dedbd7;border-radius:7px;background:white;padding:7px}.tabs{display:flex;border-bottom:1px solid #e7e5e1;margin-bottom:20px}.tabs button{flex:1;border:0;background:none;font-size:14px;font-weight:600;color:var(--muted);padding:12px 1px;position:relative}.tabs button[aria-selected=true]{color:#232322}.tabs button[aria-selected=true]::after{content:"";position:absolute;height:3px;background:#232322;border-radius:3px;bottom:-1px;inset-inline:0}.period{display:flex;align-items:center;justify-content:space-between;margin-bottom:17px;gap:8px}.date{font-size:13px;color:var(--muted);font-weight:500}.segmented{display:flex;gap:3px;background:#f0efed;border-radius:9px;padding:3px;flex-shrink:0}.segmented button{border:0;background:transparent;border-radius:7px;padding:6px 10px;font-size:12px;color:#777571;font-weight:600;white-space:nowrap;min-height:30px}.segmented button[aria-pressed=true]{background:white;color:#242422;box-shadow:0 1px 3px #00000013}.hero{padding:19px 17px 17px;border:1px solid #ead3ca;background:#fff1eb;border-radius:15px}.hero-label{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:600}.hero-label .icon{display:grid;place-items:center;background:#f8d9cc;border-radius:50%;width:36px;height:36px;color:#82402e}.hero-label svg{width:21px;height:21px}.hero strong{display:block;font-size:43px;font-weight:730;letter-spacing:-2px;line-height:1.13;margin:8px 0 3px}.hero small{font-size:13px;color:#794d40}.bar-area{display:grid;grid-template-columns:29px 1fr;gap:5px;margin-top:21px}.axis{height:100px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;font-size:10px;color:#927b72}.daily-chart{display:flex;gap:4px;justify-content:space-around;min-width:0;background:repeating-linear-gradient(to top,transparent 0,transparent calc(25% - 1px),#d8c4ba70 calc(25% - 1px),#d8c4ba70 25%);background-size:100% 100px;background-repeat:no-repeat}.day{flex:1;min-width:0;display:flex;align-items:center;flex-direction:column;gap:5px;padding:0;background:none;border:0}.bar-track{width:100%;height:100px;display:flex;align-items:flex-end;justify-content:center}.bar{display:block;width:80%;max-width:30px;height:var(--height);min-height:2px;background:#eab29d;border-radius:4px 4px 2px 2px}.day[aria-pressed=true] .bar{background:#c6563d}.day-label{font-size:10px;color:#806b63;min-height:15px;white-space:nowrap}.day[aria-pressed=true] .day-label{font-weight:750;color:#653f33}.detail{font-size:11px;color:#806052;margin-top:8px;display:flex;gap:7px 9px;flex-wrap:wrap;min-height:31px}.detail b{color:#462c25}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px}.stat{border:1px solid #e8e5e0;border-radius:12px;padding:15px 12px}.stat:first-child{grid-column:span 2;display:flex;align-items:center;justify-content:space-between;gap:8px}.stat span{font-size:12px;color:var(--muted);display:block}.stat strong{display:block;font-size:25px;letter-spacing:-.8px;margin:4px 0 1px;font-variant-numeric:tabular-nums}.stat small{font-size:11px;color:var(--muted)}.stat:first-child strong{font-size:28px;text-align:right}
+.section{margin-top:24px}.section-title{display:flex;align-items:center;justify-content:space-between;gap:8px}.link{padding:7px 0;border:0;background:none;text-decoration:underline;text-underline-offset:3px;font-size:13px;font-weight:600}.insight{margin-top:12px;background:#eaf3ee;border:1px solid #dce9e1;border-radius:12px;padding:14px;display:flex;align-items:center;gap:12px}.insight-icon{width:39px;height:39px;flex-shrink:0;background:#d2e5d8;border-radius:10px;display:grid;place-items:center;color:#37624c}.insight-icon svg{width:22px;height:22px}.insight strong{display:block;font-size:15px;color:#244b38}.insight small{font-size:12px;color:#597367;display:block;margin-top:2px}
+.heatmap{display:grid;grid-template-columns:30px repeat(12,minmax(0,1fr));gap:4px;margin:17px 0;align-items:center}.hour{font-size:10px;color:#777;grid-column:span 2}.weekday{font-size:11px;color:#777}.heat-cell,.heatlegend i{background:color-mix(in srgb,#d96047 calc(var(--level)*1%),#f0efed);border:0;border-radius:4px}.heat-cell{width:100%;aspect-ratio:1;padding:0}.heat-cell[aria-pressed=true]{outline:2px solid #292525;outline-offset:1px}.heatfoot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;font-size:12px;color:#777}.heatlegend{display:flex;gap:3px;align-items:center}.heatlegend i{display:block;width:12px;height:12px}.peak{font-size:14px;font-weight:700;color:#244b38}.rankings{display:grid;gap:0;margin:12px 0}.rank{display:grid;grid-template-columns:1fr auto;gap:7px;padding:14px 0;border-bottom:1px solid #eeece8;align-items:center}.rank button{border:0;background:none;font-weight:600;text-align:left;padding:4px 0;font-size:14px}.rank button[aria-pressed=true]{color:#a34532}.rank .value{color:#696966;font-size:13px}.rank-track{grid-column:span 2;background:#f0efed;height:6px;border-radius:5px;overflow:hidden}.rank-track i{display:block;height:100%;background:#d96047;border-radius:5px}.agent-stack{height:14px;border-radius:5px;overflow:hidden;display:flex;gap:3px;margin-top:16px;background:#eee}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}.home{width:124px;height:5px;background:#232322;border-radius:9px;margin:12px auto 14px}.tab-panel{min-height:365px}
+@media(min-width:600px){body{padding:24px}.phone{border-radius:28px;overflow:hidden;min-height:780px}}@media(max-width:350px){main{padding-inline:15px}.hero strong{font-size:38px}.segmented button{padding-inline:7px}}
+.hero-label .tomato-clock{position:relative;background:#f8d9cc}
+.tomato-fruit{position:absolute;top:10px;left:8px;width:20px;height:19px;border-radius:46% 46% 50% 50%;background:#d75a42;box-shadow:inset -3px -2px 0 #bd45332b}
+.tomato-leaves{position:absolute;top:6px;left:11px;width:14px;height:8px;background:#478779;clip-path:polygon(50% 0,62% 42%,100% 22%,78% 83%,53% 65%,24% 100%,27% 53%,0 35%,40% 40%)}
+.tomato-hand{position:absolute;left:17px;top:14px;width:5px;height:7px;border-left:1.5px solid #fff5ed;border-bottom:1.5px solid #fff5ed;border-bottom-left-radius:1px}
+
+.top{justify-content:flex-start;gap:8px;font-size:13px}.top img{object-fit:contain}
+@media(min-width:760px){
+  body{padding:32px 38px}.phone{width:100%;max-width:1260px;min-height:0;background:transparent;border-radius:0;box-shadow:none;overflow:visible}
+  .top{padding:0 0 15px;font-size:15px}.top img{width:38px;height:38px}main{padding:0}
+  .heading{margin:9px 0 14px}h1{font-size:38px}.tabs{display:none}
+  .period{margin-bottom:20px}.filter-panel{display:flex;gap:20px;background:white;border:1px solid #e8e5e0}.filter-panel label{gap:8px}
+  .dashboard-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}
+  #summary{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:18px;min-height:0}
+  #summary>.section{display:none}.hero{padding:23px}.hero strong{font-size:50px}.hero-label{font-size:15px}
+  .bar-track,.axis{height:164px}.daily-chart{background-size:100% 164px}.bar{max-width:52px}.bar-area{grid-template-columns:37px 1fr}
+  .stats{grid-template-columns:1fr;gap:10px;margin-top:0}.stat,.stat:first-child{grid-column:auto;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;background:white;padding:16px 20px;gap:2px}.stat:first-child strong{text-align:left}.stat strong,.stat:first-child strong{font-size:32px;margin:0}
+  #activity,#agents-panel{min-height:0;background:#fff;border:1px solid #e8e5e0;border-radius:15px;padding:22px}
+  .heatmap{gap:5px;grid-template-columns:36px repeat(12,minmax(0,1fr))}.heat-cell{aspect-ratio:auto;height:23px}.rank button{overflow-wrap:anywhere}.rankings{margin-bottom:0}
+  #agents-panel .section{margin-top:22px}.heatfoot{margin-top:20px}.insight{margin-top:17px}
+}
+@media(min-width:760px) and (max-width:960px){body{padding:22px}.dashboard-grid{grid-template-columns:1fr}#summary{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}}
+ .detail{margin:10px 0 0;padding:9px 10px;background:#f8ded2;border:1px solid #ead0c2;border-radius:8px;align-items:center;font-size:12px;min-height:40px;color:#704133}.detail b{font-size:14px;font-weight:700}.day[aria-pressed=true]{background:#d9604718;border-radius:5px}.day[aria-pressed=true] .day-label{color:#a34532}.bar-area{margin-top:12px}@media(max-width:370px){.period{flex-wrap:wrap}}.mode-breakdown{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.mode-breakdown>div{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff9f6;border-radius:9px;padding:10px 11px}.mode-breakdown b{font-size:35px;font-weight:700;line-height:1}.mode-breakdown span{font-size:12px;font-weight:600;line-height:1.3}.mode-breakdown small{font-size:11px;font-weight:400;color:#806052}button:disabled{cursor:default}.day:disabled .bar{background:#b8b4b0}.daily-chart.monthly .day-label{display:none}.daily-chart.monthly{gap:2px}.month-axis{position:relative;height:15px;margin-left:34px;color:#927b72;font-size:10px;white-space:nowrap}.month-axis span{position:absolute;transform:translateX(-50%)}.month-axis span:first-child{left:0!important;transform:none}.month-axis span:last-child{left:auto!important;right:0;transform:none}@media(min-width:760px){.month-axis{margin-left:42px}}</style>
+</head>
+<body>
+<div class="phone" id="pomodoro-activity">
+<div class="top"><img src="data:image/png;base64,/*BRAND_ICON*/" alt="" width="32" height="32"><span>Agent CLI Pomodoro</span></div>
+<main>
+<div class="heading"><h1>Your activity</h1><button class="filter-button" id="toggle-filters" aria-expanded="false" aria-controls="filter-panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="white"/><circle cx="15" cy="17" r="2.5" fill="white"/></svg>Filters</button></div>
+<div class="filter-panel" id="filter-panel" hidden><label>Project<select id="project"><option value="all">All</option></select></label><label>Agent<select id="agent"><option value="all">All</option></select></label></div>
+<nav class="tabs" aria-label="Views"><button data-tab="summary" aria-selected="true">Overview</button><button data-tab="activity" aria-selected="false">Hours</button><button data-tab="agents-panel" aria-selected="false">Projects</button></nav>
+<div class="period"><span class="date" id="date-range"></span><div class="segmented"><button data-days="1" aria-pressed="false">Today</button><button data-days="7" aria-pressed="true">7 days</button><button data-days="30" aria-pressed="false">30 days</button></div></div>
+<p id="warnings" class="sub" hidden></p><div class="dashboard-grid"><div id="summary" class="tab-panel">
+<section class="hero">
+<div class="hero-label"><span id="focus-label">Focus time</span><span class="icon tomato-clock" aria-hidden="true"><span class="tomato-fruit"></span><span class="tomato-leaves"></span><span class="tomato-hand"></span></span></div>
+<strong id="focus"></strong><small id="pomos"></small>
+<div id="mode-breakdown" class="mode-breakdown" hidden></div>
+<div class="section-title" style="margin-top:17px"><span id="chart-title" style="font-size:12px;font-weight:600">Daily activity</span><div id="metric-controls" class="segmented"><button data-metric="focus" aria-pressed="true">Focus</button><button data-metric="prompts" aria-pressed="false">Prompts</button></div></div>
+<div id="day-detail" class="detail" aria-live="polite"></div><div class="bar-area"><div id="axis" class="axis"></div><div id="daily-chart" class="daily-chart"></div></div><div id="month-axis" class="month-axis" hidden></div>
+</section>
+<section class="stats"><div class="stat"><div><span>Interactions</span><small id="sessions"></small></div><strong id="prompts"></strong></div><div class="stat"><span>Codex runtime</span><strong id="agent-time"></strong><small>Completed Codex turns</small></div><div class="stat"><span>Peak parallel</span><strong id="parallel"></strong><small>Codex sessions</small></div></section>
+<section class="section"><div class="section-title"><h2>Your busiest hours</h2><button class="link" data-go="activity">View hours</button></div><div class="insight"><div class="insight-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17l6-6 4 4 7-8M15 7h5v5"/></svg></div><div><strong id="peak-summary"></strong><small id="peak-summary-detail"></small></div></div></section>
+</div>
+<div id="activity" class="tab-panel" hidden><h2>Busiest hours</h2><p class="sub">Interactions in 2-hour windows</p><div class="insight"><div><strong class="peak" id="peak"></strong><small id="peak-count"></small></div></div><div class="heatmap" id="heatmap"></div><div class="heatfoot"><span id="hour-detail" aria-live="polite"></span><div class="heatlegend"><span>Less</span><i style="--level:0"></i><i style="--level:25"></i><i style="--level:50"></i><i style="--level:75"></i><i style="--level:100"></i><span>More</span></div></div></div>
+<div id="agents-panel" class="tab-panel" hidden><h2>Projects</h2><p class="sub">Interactions by project</p><div class="rankings" id="projects"></div><section class="section"><h2>Agents</h2><p class="sub">Interactions by agent</p><div class="agent-stack" id="agent-stack"></div><div class="rankings" id="agents"></div></section></div>
+</div>
+</main>
+</div>
+<script>
+(() => {
+  const data = /*ACTIVITY_DATA*/;
+  const root = document.getElementById('pomodoro-activity');
+  const $ = id => root.querySelector('#' + id);
+  const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const colors = ['var(--a1)', 'var(--a2)', 'var(--a3)'];
+  const agents = ['Codex', 'Claude Code', 'Antigravity'];
+  const allProjects = [...new Set([...data.prompts, ...data.intervals].map(row => row.project))].sort();
+  const label = path => path ? path.split('/').filter(Boolean).pop() || '/' : 'Unknown project';
+  const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
+  const dateKey = date => [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
+  const today = new Date(data.today + 'T00:00:00');
+  const dates = Array.from({length:30}, (_,i) => {
+    const date = new Date(today);
+    date.setDate(today.getDate() - 29 + i);
+    return date;
+  });
+  const dateLabel = d => dates[d].toLocaleDateString('en-US', {month:'short',day:'numeric'});
+  const number = n => n.toLocaleString('en-US');
+  const duration = seconds => {
+    const minutes = Math.round(seconds/60);
+    return Math.floor(minutes/60) + 'h ' + String(minutes%60).padStart(2,'0') + 'm';
+  };
+  const projectOption = (path, index) => {
+    const option = new Option(label(path), String(index));
+    option.title = path;
+    $('project').add(option);
+  };
+  allProjects.forEach(projectOption);
+  agents.forEach(a => $('agent').add(new Option(a,a)));
+  if (data.warnings.length) {
+    $('warnings').textContent = data.warnings.join(' ');
+    $('warnings').hidden = false;
+  }
+  let days = 7, metric = 'focus', selectedDay = 29, selectedHour = null, activeTab = 'summary';
+  const desktop = window.matchMedia('(min-width: 760px)');
+  function updatePanels() {
+    root.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x.dataset.tab===activeTab));
+    root.querySelectorAll('.tab-panel').forEach(x=>x.hidden=!desktop.matches && x.id!==activeTab);
+  }
+  desktop.addEventListener('change',updatePanels);
+  updatePanels();
+  function rangeStart(index) { return dates[index].getTime()/1000; }
+  function rangeEnd(index) {
+    const d = new Date(dates[index]);
+    d.setDate(d.getDate()+1);
+    return d.getTime()/1000;
+  }
+  function current() {
+    const start = rangeStart(30-days), end = rangeEnd(29);
+    const p = $('project').value, a = $('agent').value;
+    const matches = row => (p === 'all' || row.project === allProjects[Number(p)]) && (a === 'all' || row.agent === a);
+    const prompts = data.prompts.filter(row => matches(row) && row.time >= start && row.time < end);
+    const intervals = data.intervals.filter(row => matches(row) && row.end > start && row.start < end)
+      .map(row => ({...row, start:Math.max(row.start,start), end:Math.min(row.end,end)}));
+    return {prompts, intervals};
+  }
+  function runtime(intervals) {
+    // Merge overlapping turns within one session. Parallel sessions count separately.
+    const groups = new Map();
+    intervals.forEach(row => {
+      if (!groups.has(row.session)) groups.set(row.session, []);
+      groups.get(row.session).push(row);
+    });
+    const edges = [];
+    let seconds = 0;
+    groups.forEach(rows => {
+      rows.sort((a,b) => a.start-b.start);
+      let {start,end} = rows[0];
+      function add() { seconds += end-start; edges.push([start,1],[end,-1]); }
+      rows.slice(1).forEach(row => {
+        if (row.start <= end) end = Math.max(end,row.end);
+        else { add(); start=row.start; end=row.end; }
+      });
+      add();
+    });
+    let active = 0, peak = 0;
+    edges.sort((a,b) => a[0]-b[0] || a[1]-b[1]).forEach(([,delta]) => {
+      active += delta;
+      peak = Math.max(peak,active);
+    });
+    return {seconds,peak};
+  }
+  function render() {
+    const {prompts,intervals} = current();
+    $('date-range').textContent = days === 1 ? dateLabel(29) : dateLabel(30-days) + ' – ' + dateLabel(29);
+    const daily = dates.map((date,d) => {
+      const focus = data.focus[dateKey(date)] || {};
+      const start = rangeStart(d), end = rangeEnd(d);
+      return {d, focus:Number(focus.minutes)||0, count:Number(focus.count)||0,
+        prompts:prompts.filter(row => row.time >= start && row.time < end).length,
+        seconds:runtime(intervals.filter(row => row.end > start && row.start < end)
+          .map(row => ({...row,start:Math.max(row.start,start),end:Math.min(row.end,end)}))).seconds};
+    });
+    const shown = daily.slice(-days);
+    $('daily-chart').classList.toggle('monthly', days===30);
+    $('month-axis').hidden=days!==30;
+    if(days===30) {
+      $('month-axis').innerHTML=[0,7,14,21,29].map(i=>'<span style="left:'+((i+0.5)/30*100)+'%">'+dateLabel(shown[i].d)+'</span>').join('');
+    }
+    $('focus-label').textContent = 'Focus time · all projects';
+    $('focus').textContent = duration(shown.reduce((sum,row)=>sum+row.focus*60,0));
+    $('pomos').textContent = number(shown.reduce((sum,row)=>sum+row.count,0)) + ' completed pomodoros';
+    $('mode-breakdown').hidden = days !== 1;
+    if (days === 1) {
+      const {count,focus} = shown[0];
+      const extended = (focus - 25*count)/25;
+      if (Number.isInteger(extended) && extended >= 0 && extended <= count) {
+        const classic = count-extended;
+        $('mode-breakdown').innerHTML = '<div><span>25 min<br><small>sessions</small></span><b>'+classic+'</b></div><div><span>50 min<br><small>sessions</small></span><b>'+extended+'</b></div>';
+      } else {
+        $('mode-breakdown').textContent = 'Mode breakdown unavailable';
+      }
+    }
+    $('prompts').textContent = number(prompts.length);
+    $('sessions').textContent = number(new Set(prompts.map(row=>row.session)).size) + ' active sessions';
+    const run = runtime(intervals);
+    $('agent-time').textContent = intervals.length ? duration(run.seconds) : '—';
+    $('parallel').textContent = intervals.length ? number(run.peak) : '—';
+    const top = Math.max(4,Math.ceil(Math.max(...shown.map(row=>row[metric]))/4)*4);
+    $('axis').innerHTML = [top,top*.75,top*.5,top*.25,0].map(n=>'<span>'+(metric==='focus'?Math.round(n/60*10)/10+'h':n)+'</span>').join('');
+    $('daily-chart').innerHTML = shown.map((row,i)=>'<button class="day" data-day="'+row.d+'" aria-pressed="'+(selectedDay===row.d)+'" aria-label="'+dateLabel(row.d)+': '+row[metric]+(metric==='focus'?' focus minutes':' interactions')+'"><span class="bar-track"><span class="bar" style="--height:'+row[metric]/top*100+'%"></span></span><span class="day-label">'+(days===7||i%5===0||i===days-1?dates[row.d].getDate():'')+'</span></button>').join('');
+    const day = daily[selectedDay];
+    $('day-detail').innerHTML = '<b>'+dateLabel(selectedDay)+'</b><span>'+number(day.prompts)+' interactions</span><span>'+duration(day.focus*60)+' focus</span><span>'+duration(day.seconds)+' Codex</span>';
+    const cells = Array.from({length:84},(_,i)=>({w:Math.floor(i/12),h:(i%12)*2,n:0}));
+    prompts.forEach(row=>{
+      const date = new Date(row.time*1000);
+      cells[((date.getDay()+6)%7)*12+Math.floor(date.getHours()/2)].n++;
+    });
+    const high = cells.reduce((a,b)=>a.n>=b.n?a:b);
+    if (selectedHour !== null && !cells[selectedHour].n) selectedHour = null;
+    $('metric-controls').hidden = days === 1;
+    $('chart-title').textContent = days === 1 ? "Today's interactions" : 'Daily activity';
+    const hour = h=>String(h).padStart(2,'0')+':00';
+    const cellLabel = c=>weekdays[c.w]+' · '+hour(c.h)+'–'+hour((c.h+2)%24);
+    $('peak').textContent = high.n ? cellLabel(high) : 'No interactions yet';
+    $('peak-summary').textContent = $('peak').textContent;
+    $('peak-count').textContent = $('peak-summary-detail').textContent = number(high.n)+' interactions in this window';
+    let heat='<span></span>'+Array.from({length:6},(_,i)=>'<span class="hour">'+hour(i*4)+'</span>').join('');
+    weekdays.forEach((weekday,w)=>{
+      heat+='<span class="weekday">'+weekday+'</span>';
+      cells.slice(w*12,w*12+12).forEach(c=>{
+        const i=c.w*12+c.h/2;
+        heat+='<button class="heat-cell" data-hour="'+i+'" aria-label="'+cellLabel(c)+' · '+c.n+' interactions" aria-pressed="'+(selectedHour===i&&c.n>0)+'" '+(c.n===0?'disabled':'')+' style="--level:'+(high.n?Math.round(c.n/high.n*100):0)+'"></button>';
+      });
+    });
+    $('heatmap').innerHTML=heat;
+    if (days === 1) {
+      const weekday = (dates[29].getDay()+6)%7;
+      const first = weekday*12;
+      const todayCells = cells.slice(first,first+12);
+      const peak = todayCells.reduce((a,b)=>a.n>=b.n?a:b);
+      const selected = selectedHour !== null && selectedHour >= first && selectedHour < first+12 ? cells[selectedHour] : peak;
+      const max = Math.max(4,Math.ceil(peak.n/4)*4);
+      $('axis').innerHTML = [max,max*.75,max*.5,max*.25,0].map(n=>'<span>'+n+'</span>').join('');
+      $('daily-chart').innerHTML = todayCells.map(c=>'<button class="day" data-hour="'+(c.w*12+c.h/2)+'" aria-pressed="'+(selected===c&&c.n>0)+'" aria-label="'+cellLabel(c)+' · '+c.n+' interactions" '+(c.n===0?'disabled':'')+'><span class="bar-track"><span class="bar" style="--height:'+c.n/max*100+'%"></span></span><span class="day-label">'+(c.h%4===0?hour(c.h).slice(0,2):'')+'</span></button>').join('');
+      $('day-detail').innerHTML='<b>'+(selected.n?cellLabel(selected):'No interactions yet')+'</b><span>'+number(selected.n)+' interactions</span>';
+    }
+    const cell = selectedHour===null?high:cells[selectedHour];
+    $('hour-detail').textContent=cell.n?cellLabel(cell)+' · '+number(cell.n)+' interactions':'No interactions in this period';
+    const totals = allProjects.map((path,i)=>({name:label(path),id:i,value:prompts.filter(row=>row.project===path).length})).sort((a,b)=>b.value-a.value);
+    const agentTotals = agents.map((name,i)=>({name,id:name,color:colors[i],value:prompts.filter(row=>row.agent===name).length}));
+    const rank = (items,type) => items.filter(x=>x.value>0).map(x=>'<div class="rank"><button data-pick-'+type+'="'+escape(x.id)+'" aria-pressed="'+($(type).value===String(x.id))+'">'+(x.color?'<span class="dot" style="background:'+x.color+'"></span>':'')+escape(x.name)+'</button><span class="value">'+number(x.value)+'</span>'+(x.color?'':'<div class="rank-track"><i style="width:'+x.value/Math.max(1,prompts.length)*100+'%"></i></div>')+'</div>').join('') || '<p class="sub">No interactions in this period.</p>';
+    $('projects').innerHTML=rank(totals,'project');
+    $('agents').innerHTML=rank(agentTotals,'agent');
+    $('agent-stack').innerHTML=agentTotals.filter(x=>x.value).map(x=>'<span style="flex:'+x.value+';background:'+x.color+'" aria-label="'+x.name+' '+number(x.value)+' interactions"></span>').join('');
+  }
+  root.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b)return;
+    if(b.id==='toggle-filters') {
+      const panel=$('filter-panel');panel.hidden=!panel.hidden;b.setAttribute('aria-expanded',!panel.hidden);return;
+    }
+    if(b.dataset.tab||b.dataset.go){
+      activeTab=b.dataset.tab||b.dataset.go;updatePanels();return;
+    }
+    if(b.dataset.days){days=Number(b.dataset.days);selectedDay=29;selectedHour=null;root.querySelectorAll('[data-days]').forEach(x=>x.setAttribute('aria-pressed',x===b));}
+    else if(b.dataset.metric){metric=b.dataset.metric;root.querySelectorAll('[data-metric]').forEach(x=>x.setAttribute('aria-pressed',x===b));}
+    else if(b.dataset.day){selectedDay=Number(b.dataset.day);}
+    else if(b.dataset.hour){selectedHour=Number(b.dataset.hour);}
+    else if(b.dataset.pickProject!==undefined){$('project').value=$('project').value===b.dataset.pickProject?'all':b.dataset.pickProject;}
+    else if(b.dataset.pickAgent){$('agent').value=$('agent').value===b.dataset.pickAgent?'all':b.dataset.pickAgent;}
+    else return;
+    render();
+  });
+  root.addEventListener('change',render);
+  render();
+})();
+</script>
+</body>
+</html>

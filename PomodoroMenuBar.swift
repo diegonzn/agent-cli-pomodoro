@@ -15,6 +15,9 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
     private var currentTitle = ""
     private var currentSymbol = ""
     private var setupWindow: NSWindow?
+    private let timerPanelStore = TimerPanelStore()
+    private var activityController: ActivityPanelController?
+    private var pendingActivity = false
     private var launchingInstaller = false
     private let setSize = 4
 
@@ -57,10 +60,25 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
         testAlarmActiveURL = stateURL.deletingLastPathComponent()
             .appendingPathComponent("\(stem).test.alarm-active")
 
+        activityController = ActivityPanelController(
+            timerCommand: timerCommand, stateURL: stateURL, timerStore: timerPanelStore,
+            onCommand: { [weak self] in self?.runCommand($0) }
+        )
+
         if installationIsReady(home: home) {
             startMenuBar()
         } else {
             showSetupWindow(home: home)
+        }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard urls.contains(where: { $0.scheme == "agent-cli-pomodoro" && $0.host == "activity" })
+        else { return }
+        if statusItem != nil {
+            openActivity()
+        } else {
+            pendingActivity = true
         }
     }
 
@@ -69,12 +87,18 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
             button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+            button.target = self
+            button.action = #selector(statusClicked(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         menu.delegate = self
         menu.autoenablesItems = false
-        statusItem.menu = menu
 
         refreshStatus()
+        if pendingActivity {
+            pendingActivity = false
+            openActivity()
+        }
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             self?.refreshStatus()
         }
@@ -320,14 +344,11 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
     }
 
     private func focusMix(for entry: HistoryEntry) -> String? {
-        let extraMinutes = entry.minutes - 25 * entry.count
-        guard entry.count > 0, extraMinutes >= 0, extraMinutes.isMultiple(of: 25) else { return nil }
-        let fiftyMinuteSessions = extraMinutes / 25
-        let twentyFiveMinuteSessions = entry.count - fiftyMinuteSessions
-        guard (0...entry.count).contains(fiftyMinuteSessions) else { return nil }
+        guard entry.count > 0,
+              let mix = focusModeCounts(count: entry.count, minutes: entry.minutes) else { return nil }
         var parts: [String] = []
-        if twentyFiveMinuteSessions > 0 { parts.append("\(twentyFiveMinuteSessions)×25m") }
-        if fiftyMinuteSessions > 0 { parts.append("\(fiftyMinuteSessions)×50m") }
+        if mix.classic > 0 { parts.append("\(mix.classic)×25m") }
+        if mix.extended > 0 { parts.append("\(mix.extended)×50m") }
         return parts.joined(separator: " + ")
     }
 
@@ -369,7 +390,25 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
         let now = Date()
         let state = loadState()
         let history = loadHistory()
-        let todayCount = history[todayString(now: now)]?.count ?? 0
+        let today = todayString(now: now)
+        let todayEntry = history[today] ?? HistoryEntry(count: 0, minutes: 0)
+        let todayCount = todayEntry.count
+        let snapshot = TimerPanelSnapshot(
+            phase: state.phase,
+            clock: state.phase == "ready" ? formatClock((state.mode ?? 50) * 60)
+                : formatClock(remainingSeconds(for: state, now: now.timeIntervalSince1970)),
+            paused: state.paused != nil, mode: state.mode ?? 50, completed: state.completed,
+            todayCount: todayCount, todayMinutes: todayEntry.minutes, day: today,
+            alarmActive: FileManager.default.fileExists(atPath: alarmActiveURL.path)
+                || FileManager.default.fileExists(atPath: testAlarmActiveURL.path)
+        )
+        let previous = timerPanelStore.snapshot
+        if previous != snapshot {
+            timerPanelStore.snapshot = snapshot
+            if previous.todayCount != snapshot.todayCount || previous.day != snapshot.day {
+                activityController?.refreshIfVisible()
+            }
+        }
         let symbolName: String
         let newTitle: String
         if state.phase == "ready" {
@@ -452,6 +491,9 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
         }
         menu.addItem(.separator())
 
+        menu.addItem(actionItem("Activity dashboard", action: #selector(openActivity)))
+        menu.addItem(.separator())
+
         if state.phase == "ready" {
             menu.addItem(actionItem("Start Pomodoro", action: #selector(startTimer)))
         } else if state.paused != nil {
@@ -485,6 +527,9 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
         let process = Process()
         process.executableURL = URL(fileURLWithPath: timerCommand)
         process.arguments = [argument]
+        var environment = ProcessInfo.processInfo.environment
+        environment["POMODORO_STATE_PATH"] = stateURL.path
+        process.environment = environment
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         process.terminationHandler = { [weak self] _ in
@@ -502,11 +547,38 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
     @objc private func resetCycle() { runCommand("reset") }
     @objc private func setClassicMode() { runCommand("classic") }
     @objc private func setExtendedMode() { runCommand("extended") }
+    @objc private func statusClicked(_ sender: NSStatusBarButton) {
+        if NSApp.currentEvent?.type == .rightMouseUp {
+            showTimerMenu()
+        } else if activityController?.isPanelVisible == true {
+            activityController?.hidePanel()
+        } else {
+            openActivity()
+        }
+    }
+
+    private func showTimerMenu() {
+        activityController?.hidePanel(animated: false)
+        guard let button = statusItem.button else { return }
+        rebuildMenu()
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: 0), in: button)
+    }
+
+    @objc private func openActivity() { activityController?.showPanel() }
+
     @objc private func quitApp() { NSApp.terminate(nil) }
 }
 
-let application = NSApplication.shared
-let delegate = PomodoroMenuBar()
-application.delegate = delegate
-application.setActivationPolicy(.accessory)
-application.run()
+
+@main
+struct PomodoroBarApp {
+    static func main() {
+        let application = NSApplication.shared
+        let delegate = PomodoroMenuBar()
+        application.delegate = delegate
+        application.setActivationPolicy(.accessory)
+        withExtendedLifetime(delegate) {
+            application.run()
+        }
+    }
+}
