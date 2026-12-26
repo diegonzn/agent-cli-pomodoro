@@ -22,7 +22,11 @@ struct ActivityStatisticsTests {
                 .init(start: midnight + 30, end: midnight + 90, agent: "Codex", project: "/one", session: "a"),
                 .init(start: midnight + 60, end: midnight + 120, agent: "Codex", project: "/two", session: "b")
             ],
-            focus: [date: .init(count: 8, minutes: 350, breakMinutes: nil, breakCount: nil, breakTotalMinutes: nil)],
+            models: [
+                .init(time: midnight + 36000, agent: "Codex", project: "/one", model: "model-a", effort: "low"),
+                .init(time: midnight + 36001, agent: "Claude Code", project: "/two", model: "model-b", effort: nil)
+            ],
+            focus: [date: .init(count: 8, minutes: 350, partialSeconds: 233, breakMinutes: nil, breakCount: nil, breakTotalMinutes: nil)],
             breakInterruptions: nil,
             languages: nil,
             gitProjects: nil,
@@ -31,6 +35,7 @@ struct ActivityStatisticsTests {
         let today = ActivityStatistics(report: report, days: 1, project: "all", agent: "all")
         precondition(today.prompts.count == 2)
         precondition(today.daily[29].focus == 350)
+        precondition(today.daily[29].focusSeconds == 350 * 60 + 233)
         precondition(today.daily[29].count == 8)
         precondition(today.daily[29].prompts == 2)
         precondition(today.hours.reduce(0, +) == 2)
@@ -39,6 +44,7 @@ struct ActivityStatisticsTests {
 
         let filtered = ActivityStatistics(report: report, days: 1, project: "/one", agent: "Codex")
         precondition(filtered.prompts.count == 1)
+        precondition(filtered.modelInteractions.map(\.model) == ["model-a"])
         precondition(filtered.runtime.seconds == 90)
         precondition(filtered.runtime.peak == 1)
         precondition(filtered.daily[29].focus == 350, "Focus is global")

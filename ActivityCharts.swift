@@ -6,13 +6,14 @@ extension ActivityDashboard {
     func focusCard(wide: Bool) -> some View {
         let rows = Array(statistics.daily.suffix(days))
         let total = rows.reduce(0) { $0 + $1.focus }
+        let totalSeconds = rows.reduce(0) { $0 + $1.focusSeconds }
         let count = rows.reduce(0) { $0 + $1.count }
         let totalBreakMinutes = rows.reduce(0) { $0 + $1.breakMinutes }
         let totalBreakCount = rows.reduce(0) { $0 + $1.breakCount }
         let totalBreakDuration = rows.reduce(0) { $0 + $1.breakTotalMinutes }
         let hasBreakWork = metric == "Focus" && rows.contains { $0.breakMinutes > 0 }
         let unripeTomato = Color(red: 0.85, green: 0.71, blue: 0.29)
-        let maximum = max(1, rows.map { metric == "Focus" ? ($0.focus + $0.breakMinutes) : $0.prompts }.max() ?? 0)
+        let maximum = max(1, rows.map { metric == "Focus" ? ($0.focusSeconds + $0.breakMinutes * 60) : $0.prompts }.max() ?? 0)
         let selected = statistics.daily[selectedDay]
         let avgBreakPart = totalBreakCount > 0 ? " · \(Int((Double(totalBreakDuration) / Double(totalBreakCount)).rounded()))m avg break" : ""
         let breakWorkPart = totalBreakMinutes > 0 ? " · \(statistics.duration(Double(totalBreakMinutes * 60))) worked during breaks" : ""
@@ -29,7 +30,7 @@ extension ActivityDashboard {
                         .foregroundStyle(.white).offset(y: 14)
                 }.accessibilityHidden(true)
             }
-            Text(statistics.duration(Double(total * 60))).font(.system(size: wide ? 43 : 38, weight: .bold, design: .rounded))
+            Text(statistics.duration(Double(totalSeconds))).font(.system(size: wide ? 43 : 38, weight: .bold, design: .rounded))
                 .monospacedDigit()
             Text("\(count) completed pomodoros\(avgBreakPart)\(breakWorkPart)").foregroundStyle(.secondary).font(.subheadline)
             if days == 1 {
@@ -74,10 +75,10 @@ extension ActivityDashboard {
                     Text("·").foregroundStyle(.secondary)
                     Text(metric == "Focus"
                          ? "\(selected.prompts) interactions" + (selected.breakMinutes > 0 ? " · \(selected.breakMinutes)m break work" : "")
-                         : statistics.duration(Double(selected.focus * 60)) + " focus")
+                         : statistics.duration(Double(selected.focusSeconds)) + " focus")
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(metric == "Focus" ? statistics.duration(Double(selected.focus * 60)) : "\(selected.prompts)")
+                    Text(metric == "Focus" ? statistics.duration(Double(selected.focusSeconds)) : "\(selected.prompts)")
                         .font(.subheadline.weight(.bold)).foregroundStyle(coral).monospacedDigit()
                     Text(metric == "Focus" ? "focus" : "interactions")
                         .font(.caption).foregroundStyle(.secondary)
@@ -120,14 +121,14 @@ extension ActivityDashboard {
     }
 
     private func dailyBar(row: ActivityStatistics.Day, maximum: Int, barAreaHeight: CGFloat, unripeTomato: Color) -> some View {
-        let focusValue = metric == "Focus" ? row.focus : row.prompts
-        let breakValue = metric == "Focus" ? row.breakMinutes : 0
+        let focusValue = metric == "Focus" ? row.focusSeconds : row.prompts
+        let breakValue = metric == "Focus" ? row.breakMinutes * 60 : 0
         let totalValue = focusValue + breakValue
         let barHeight = totalValue > 0 ? max(2, CGFloat(totalValue) / CGFloat(maximum) * barAreaHeight) : 0
         let breakHeight = totalValue > 0 && breakValue > 0 ? max(2, barHeight * CGFloat(breakValue) / CGFloat(totalValue)) : 0
         let isSelected = selectedDay == row.id
         let tooltip = metric == "Focus"
-            ? "\(statistics.shortDate(row.date)) · \(statistics.duration(Double(row.focus * 60))) focus" + (row.breakMinutes > 0 ? " · \(row.breakMinutes)m worked during break" : "")
+            ? "\(statistics.shortDate(row.date)) · \(statistics.duration(Double(row.focusSeconds))) focus" + (row.breakMinutes > 0 ? " · \(row.breakMinutes)m worked during break" : "")
             : "\(statistics.shortDate(row.date)) · \(row.prompts) interactions"
         return Button {
             selectedDay = row.id
@@ -164,7 +165,7 @@ extension ActivityDashboard {
         }
         .buttonStyle(.plain)
         .help(tooltip)
-        .accessibilityLabel("\(statistics.shortDate(row.date)), \(focusValue) \(metric == "Focus" ? "focus minutes" : "interactions")")
+        .accessibilityLabel("\(statistics.shortDate(row.date)), \(metric == "Focus" ? statistics.duration(Double(focusValue)) + " focus" : "\(focusValue) interactions")")
     }
 
     private func dayAxisLabel(_ row: ActivityStatistics.Day) -> some View {
@@ -377,22 +378,28 @@ extension ActivityDashboard {
         let values = statistics.hours
         let maximum = values.max() ?? 0
         let peakIndex = values.firstIndex(of: maximum) ?? 0
-        let activeSelection = selectedHour.flatMap { values[$0] > 0 && $0 != peakIndex ? $0 : nil }
-        let selection = activeSelection ?? peakIndex
+        let selection = selectedHour.flatMap { values.indices.contains($0) && values[$0] > 0 ? $0 : nil }
+            ?? peakIndex
+        let showsPeak = selection == peakIndex
         return panel(spacing: 14) {
             Text("Busiest hours").font(.title2.weight(.semibold))
             Text("Interactions in 2-hour windows").font(.subheadline).foregroundStyle(.secondary)
             HStack {
-                Text(activeSelection == nil ? "Busiest window" : "Selected window")
+                Text(showsPeak ? "Busiest window" : "Selected window")
                     .font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 Spacer()
-                Button("Show peak") { selectedHour = nil }
-                    .buttonStyle(PeakLinkStyle(coral: hoursCoral))
-                    .disabled(activeSelection == nil)
+                if maximum > 0 {
+                    if showsPeak {
+                        Text("Peak selected").font(.subheadline).foregroundStyle(.secondary)
+                    } else {
+                        Button("Show peak") { selectedHour = peakIndex }
+                            .buttonStyle(.link)
+                    }
+                }
             }.frame(height: 22)
             hourInsight(title: maximum > 0
                         ? statistics.hourLabel(selection) : "No interactions yet",
-                        count: values[selection], selected: true, isPeak: maximum > 0 && activeSelection == nil)
+                        count: values[selection], selected: true, isPeak: maximum > 0 && showsPeak)
             hourlyHeatmap(values: values, maximum: maximum, selection: selection)
             HStack {
                 Text(maximum > 0 ? "\(statistics.hourLabel(selection)) · \(values[selection]) interactions"
@@ -469,17 +476,4 @@ extension ActivityDashboard {
         .accessibilityLabel(label)
     }
 
-}
-
-private struct PeakLinkStyle: ButtonStyle {
-    let coral: Color
-    @Environment(\.isEnabled) private var isEnabled
-    @State private var hovered = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(coral.opacity(hovered && isEnabled ? 1 : 0.8))
-            .onHover { hovered = $0 }
-    }
 }

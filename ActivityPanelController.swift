@@ -238,11 +238,13 @@ private final class ActivityStore: ObservableObject {
 
 private struct ActivitySurface: View {
     private enum TimerScene {
-        case activity, resting, returnToFocus
+        case activity, resting, returnToFocus, focusFinished
 
         init(_ snapshot: TimerPanelSnapshot) {
             if snapshot.phase == "break" {
                 self = .resting
+            } else if snapshot.phase == "ready" && snapshot.finishedFocusSeconds != nil {
+                self = .focusFinished
             } else if snapshot.phase == "ready" && (snapshot.breakFinished || snapshot.intervalAlarmActive) {
                 self = .returnToFocus
             } else {
@@ -301,6 +303,11 @@ private struct ActivitySurface: View {
                     .allowsHitTesting(showDashboard)
                 if scene == .resting {
                     BreakPanelControls(store: timerStore, entrance: breakEntrance, onCommand: onCommand)
+                } else if scene == .focusFinished {
+                    FocusFinishedControls(store: timerStore, onCommand: onCommand) {
+                        onCommand("dismiss-finish")
+                        onClose?()
+                    }
                 } else if scene == .returnToFocus && !showActivity {
                     FocusReturnControls(store: timerStore, onCommand: onCommand) {
                         showActivity = true

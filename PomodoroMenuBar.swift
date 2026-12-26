@@ -27,12 +27,20 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
         let deadline: Double?
         let paused: Double?
         let mode: Int?
+        let cycleMode: Int?
         let day: String?
         let breakFinished: Bool?
+        let finishedFocus: FinishedFocus?
+
+        struct FinishedFocus: Decodable {
+            let seconds: Int
+        }
 
         private enum CodingKeys: String, CodingKey {
             case phase, completed, deadline, paused, mode, day
+            case cycleMode = "cycle_mode"
             case breakFinished = "break_finished"
+            case finishedFocus = "finished_focus"
         }
     }
 
@@ -365,15 +373,16 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
                         deadline: nil,
                         paused: nil,
                         mode: state.mode ?? 50,
+                        cycleMode: nil,
                         day: today,
-                        breakFinished: nil
+                        breakFinished: nil, finishedFocus: nil
                     )
                 }
             }
             return state
         }
-        return TimerState(phase: "ready", completed: 0, deadline: nil, paused: nil, mode: 50,
-                          day: today, breakFinished: nil)
+        return TimerState(phase: "ready", completed: 0, deadline: nil, paused: nil, mode: 50, cycleMode: nil,
+                          day: today, breakFinished: nil, finishedFocus: nil)
     }
 
     private func loadHistory() -> [String: HistoryEntry] {
@@ -463,12 +472,15 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
             todayCount: todayCount, todayMinutes: todayEntry.minutes, day: today,
             alarmActive: intervalAlarmActive || FileManager.default.fileExists(atPath: testAlarmActiveURL.path),
             intervalAlarmActive: intervalAlarmActive,
-            breakFinished: state.breakFinished == true
+            breakFinished: state.breakFinished == true,
+            finishedFocusSeconds: state.finishedFocus?.seconds,
+            suggestedBreakMinutes: (state.cycleMode ?? state.mode) == 25 ? 5 : 10
         )
         let previous = timerPanelStore.snapshot
         if previous != snapshot {
             timerPanelStore.snapshot = snapshot
-            if previous.todayCount != snapshot.todayCount || previous.day != snapshot.day {
+            if previous.todayCount != snapshot.todayCount || previous.day != snapshot.day
+                || (previous.finishedFocusSeconds == nil && snapshot.finishedFocusSeconds != nil) {
                 activityController?.refreshIfVisible()
             }
         }
@@ -589,7 +601,11 @@ final class PomodoroMenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate, NS
     private func runCommand(_ argument: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: timerCommand)
-        process.arguments = [argument]
+        if argument.hasPrefix("start-break:") {
+            process.arguments = ["start-break", "--minutes", String(argument.dropFirst("start-break:".count))]
+        } else {
+            process.arguments = [argument]
+        }
         var environment = ProcessInfo.processInfo.environment
         environment["POMODORO_STATE_PATH"] = stateURL.path
         process.environment = environment

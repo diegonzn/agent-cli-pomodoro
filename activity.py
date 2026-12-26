@@ -211,18 +211,28 @@ def completed_turns(path, previous, cutoff):
     """Incrementally cache completed turns, with no message or tool content."""
     stat = path.stat()
     identity = [stat.st_dev, stat.st_ino]
-    if (previous.get("identity") != identity or previous.get("offset", 0) > stat.st_size
+    if (previous.get("version") != 3 or previous.get("identity") != identity or previous.get("offset", 0) > stat.st_size
             or (previous.get("offset") == stat.st_size
                 and previous.get("mtime") != stat.st_mtime_ns)):
         previous = {}
     offset = previous.get("offset", 0)
     turns = {turn[0]: turn for turn in previous.get("turns", []) if turn[2] >= cutoff}
+    contexts = previous.get("contexts", {})
+    is_subagent = previous.get("is_subagent", False)
     if offset < stat.st_size:
-        for offset, row in records(path, offset, (b'"task_complete"',)):
-            if not row or row.get("type") != "event_msg":
+        for offset, row in records(path, offset, (b'"task_complete"', b'"turn_context"', b'"session_meta"')):
+            if not row or not isinstance(payload := row.get("payload"), dict):
                 continue
-            payload = row.get("payload")
-            if not isinstance(payload, dict) or payload.get("type") != "task_complete":
+            if row.get("type") == "session_meta":
+                source = payload.get("source")
+                is_subagent = isinstance(source, dict) and "subagent" in source
+                continue
+            if row.get("type") == "turn_context":
+                turn = payload.get("turn_id")
+                if isinstance(turn, str) and (model := model_name(payload.get("model"))):
+                    contexts[turn] = [model, model_name(payload.get("effort"))]
+                continue
+            if row.get("type") != "event_msg" or payload.get("type") != "task_complete":
                 continue
             end = timestamp(payload.get("completed_at")) or timestamp(row.get("timestamp"))
             start = timestamp(payload.get("started_at"))
@@ -231,9 +241,67 @@ def completed_turns(path, previous, cutoff):
                 start = end - duration / 1000
             turn = payload.get("turn_id")
             if isinstance(turn, str) and start is not None and end is not None and cutoff <= end and start < end:
-                turns[turn] = [turn, start, end]
+                model, effort = contexts.pop(turn, turns.get(turn, [None] * 5)[3:])
+                turns[turn] = [turn, start, end, model, effort]
+    return {"version": 3, "identity": identity, "offset": offset, "mtime": stat.st_mtime_ns,
+            "turns": list(turns.values()), "contexts": contexts, "is_subagent": is_subagent}
+
+
+def model_name(value):
+    if isinstance(value, str):
+        value = value.strip()
+        if value and not value.startswith("<"):
+            return value
+
+
+def external_model_turns(path, previous, cutoff, agent):
+    """Keep the first model response per human turn, without caching message text."""
+    stat = path.stat()
+    identity = [stat.st_dev, stat.st_ino]
+    offset = previous.get("offset", 0)
+    if (previous.get("identity") != identity or offset > stat.st_size
+            or (offset == stat.st_size and previous.get("mtime") != stat.st_mtime_ns)):
+        previous, offset = {}, 0
+    pending = previous.get("pending")
+    turns = [turn for turn in previous.get("turns", []) if turn[0] >= cutoff]
+    for offset, row in records(path, offset):
+        if not row:
+            continue
+        if agent == "Claude Code":
+            if row.get("isSidechain") or row.get("isMeta"):
+                continue
+            message = row.get("message")
+            if not isinstance(message, dict):
+                continue
+            content = message.get("content")
+            if row.get("type") == "user" and (isinstance(content, str) or
+                    isinstance(content, list) and any(
+                        isinstance(block, dict) and block.get("type") == "text" for block in content)
+                    and not any(isinstance(block, dict) and block.get("type") == "tool_result"
+                                for block in content)):
+                when = timestamp(row.get("timestamp"))
+                pending = [when, project_name(row.get("cwd"))] if when is not None else None
+                continue
+            if row.get("type") != "assistant":
+                continue
+            model = model_name(message.get("model"))
+            effort = model_name(row.get("perTurnEffort")) or model_name(row.get("effort"))
+        else:
+            if row.get("source") == "USER_EXPLICIT" and row.get("type") == "USER_INPUT":
+                when = timestamp(row.get("created_at"))
+                pending = [when, ""] if when is not None else None
+                continue
+            if row.get("source") != "MODEL":
+                continue
+            model = model_name(row.get("model"))
+            effort = None
+        if pending and model:
+            when, project = pending
+            if when >= cutoff:
+                turns.append([when, project, model, effort])
+            pending = None
     return {"identity": identity, "offset": offset, "mtime": stat.st_mtime_ns,
-            "turns": list(turns.values())}
+            "turns": turns, "pending": pending}
 
 
 def collect(home, directory, history, now=None):
@@ -251,7 +319,7 @@ def collect(home, directory, history, now=None):
     except (OSError, ValueError, TypeError):
         configured = []
     new_cache = {}
-    prompts, intervals, warnings = {}, [], []
+    prompts, intervals, models, warnings = {}, [], [], []
     seen_turns = set()
     def add_history(events):
         counts = Counter()
@@ -282,12 +350,15 @@ def collect(home, directory, history, now=None):
                 key = str(path)
                 entry = completed_turns(path, old_cache.get(key, {}), cutoff)
                 new_cache[key] = entry
-                for turn, start, end in entry["turns"]:
+                for turn, start, end, model, effort in entry["turns"]:
                     identity = (session, turn)
                     if identity not in seen_turns:
                         seen_turns.add(identity)
                         intervals.append({"start": start, "end": end, "project": project,
                                           "session": "Codex:" + session, "agent": "Codex"})
+                        if model and not entry["is_subagent"]:
+                            models.append({"time": start, "project": project, "agent": "Codex",
+                                           "model": model, "effort": effort})
             except (OSError, ValueError, TypeError):
                 warnings.append("Some Codex execution history could not be read.")
     for agent, path in (("Claude Code", home / ".claude/history.jsonl"),
@@ -297,6 +368,38 @@ def collect(home, directory, history, now=None):
                 add_history(history_events(path, agent, cutoff))
             except OSError:
                 warnings.append(f"Some {agent} history could not be read.")
+    claude_sessions = {}
+    for path in (home / ".claude/projects").glob("*/*.jsonl"):
+        claude_sessions.setdefault(path.stem, []).append(path)
+    external_prompts = defaultdict(list)
+    for prompt in prompts.values():
+        if prompt["agent"] != "Codex":
+            external_prompts[prompt["session"]].append(prompt)
+    for session, events in external_prompts.items():
+        agent, _, identifier = session.partition(":")
+        if agent == "Claude Code":
+            paths = claude_sessions.get(identifier, [])
+        elif Path(identifier).name == identifier and identifier not in (".", ".."):
+            paths = [home / ".gemini/antigravity-cli/brain" / identifier
+                     / ".system_generated/logs/transcript.jsonl"]
+        else:
+            continue
+        events.sort(key=lambda event: event["time"])
+        for path in paths:
+            try:
+                if path.stat().st_mtime < cutoff:
+                    continue
+                key = str(path)
+                entry = external_model_turns(path, old_cache.get(key, {}), cutoff, agent)
+                new_cache[key] = entry
+                project_index = 0
+                for when, project, model, effort in entry["turns"]:
+                    while project_index + 1 < len(events) and events[project_index + 1]["time"] <= when:
+                        project_index += 1
+                    models.append({"time": when, "project": project or events[project_index]["project"],
+                                   "agent": agent, "model": model, "effort": effort})
+            except (OSError, ValueError, TypeError):
+                continue
     atomic_write(cache_path, json.dumps(new_cache, separators=(",", ":")))
     prompt_times = [event["time"] for event in prompts.values()]
     today_key = now.date().isoformat()
@@ -306,6 +409,12 @@ def collect(home, directory, history, now=None):
     for day, entry in focus.items():
         if not isinstance(entry, dict):
             continue
+        partial_sessions = entry.pop("partial_sessions", {})
+        if isinstance(partial_sessions, dict):
+            partial_seconds = sum(seconds for seconds in partial_sessions.values()
+                                  if isinstance(seconds, int) and seconds > 0)
+            if partial_seconds:
+                entry["partial_seconds"] = partial_seconds
         breaks = entry.get("breaks")
         if not isinstance(breaks, list) or not breaks:
             continue
@@ -331,7 +440,7 @@ def collect(home, directory, history, now=None):
     unique_projects.update(event["project"] for event in intervals)
     languages, git_projects = project_language_events(unique_projects, cutoff, today_key)
     return {"today": today_key, "prompts": list(prompts.values()),
-            "intervals": intervals, "focus": focus,
+            "intervals": intervals, "models": models, "focus": focus,
             "break_interruptions": break_interruptions,
             "languages": languages,
             "git_projects": git_projects,

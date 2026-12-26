@@ -186,6 +186,52 @@ class PomodoroTests(unittest.TestCase):
         output = self.mod.format_history(days=1, now=ts(2026, 12, 23, 12))
         self.assertIn("Today (2026-12-23): 5 focus sessions (200 min; 2×25 min + 3×50 min)", output)
 
+    def test_finish_focus_records_elapsed_time_and_offers_optional_break(self):
+        now = ts(2026, 12, 23, 9)
+        day = self.mod.local_day(now)
+        for paused in (False, True):
+            with self.subTest(paused=paused):
+                state = self.mod.initial(25, day)
+                state.update(phase="focus", completed=2,
+                             deadline=None if paused else now + 1267,
+                             paused=1267 if paused else None)
+                self.mod.save(state)
+                self.mod.write_json(self.mod.HISTORY, {day: {"count": 2, "minutes": 50}})
+
+                def command(name, *args):
+                    with patch.object(self.mod.sys, "argv", ["pomodoro", name, *args]), \
+                            patch.object(self.mod.time, "time", return_value=now):
+                        self.mod.main()
+                    return self.mod.load()
+
+                finished = command("finish")
+                self.assertEqual(finished["phase"], "ready")
+                self.assertEqual(finished["completed"], 2)
+                self.assertEqual(finished["finished_focus"]["seconds"], 233)
+                # Simulate retrying after history was written but before state acknowledged it.
+                finished["finished_focus"]["recorded"] = False
+                self.mod.save(finished)
+                command("finish")
+                history = self.mod.load_history()[day]
+                self.assertEqual((history["count"], history["minutes"]), (2, 50))
+                self.assertEqual(list(history["partial_sessions"].values()), [233])
+
+                if paused:
+                    resting = command("start-break", "--minutes", "15")
+                    self.assertEqual(resting["phase"], "break")
+                    self.assertEqual(resting["deadline"], now + 900)
+                    self.assertEqual(resting["completed"], 2)
+                    self.assertNotIn("finished_focus", resting)
+                    skipped = command("skip-break")
+                    self.assertEqual(skipped["phase"], "ready")
+                    self.assertTrue(skipped["break_finished"])
+                    self.assertIsNone(skipped["deadline"])
+                    self.assertEqual(skipped["completed"], 2)
+                else:
+                    dismissed = command("dismiss-finish")
+                    self.assertEqual(dismissed["phase"], "ready")
+                    self.assertNotIn("finished_focus", dismissed)
+
     def test_alarm_files_isolate_test_from_real(self):
         real = self.mod.alarm_files("continue")
         test = self.mod.alarm_files("test")

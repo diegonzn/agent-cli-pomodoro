@@ -16,6 +16,7 @@ struct ActivityDashboard: View {
     @State private var showFilters = false
     @State private var expandedFilter: String?
     @State private var showAllProjects = false
+    @State private var showModels = false
     let coral = Color(red: 0.78, green: 0.34, blue: 0.24)
     let green = Color(red: 0.25, green: 0.52, blue: 0.42)
     private let agentColors: [Color] = [
@@ -400,12 +401,7 @@ struct ActivityDashboard: View {
         let ranked = groups.keys.sorted {
             (groups[$0]?.count ?? 0) > (groups[$1]?.count ?? 0)
         }
-        let agents = Dictionary(grouping: interactions, by: \.agent)
         let gitProjects = Set(report.gitProjects ?? [])
-        let maxAgentCount = max(1, agentNames.map { agents[$0]?.count ?? 0 }.max() ?? 1)
-        let sortedAgents = Array(agentNames.enumerated()).sorted {
-            (agents[$0.element]?.count ?? 0) > (agents[$1.element]?.count ?? 0)
-        }
         return VStack(spacing: 14) {
             panel {
                 HStack {
@@ -463,50 +459,132 @@ struct ActivityDashboard: View {
                 }
             }
             panel(spacing: 12) {
-                HStack {
-                    Text("Agents").font(.title2.weight(.semibold))
-                    Spacer()
-                    if agent != "all" {
-                        Button {
-                            agent = "all"
-                        } label: {
-                            Label("All agents", systemImage: "chevron.left")
-                        }.buttonStyle(.link)
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(showModels ? "Models" : "Agents").font(.title2.weight(.semibold))
+                        Text(showModels ? "Recorded turns by model" : "Interactions by agent")
+                            .font(.subheadline).foregroundStyle(.secondary)
                     }
+                    Spacer(minLength: 8)
+                    usageTab("Agents", selected: !showModels) { showModels = false }
+                    usageTab("Models", selected: showModels) { showModels = true }
                 }
-                Text("Interactions by agent").font(.subheadline).foregroundStyle(.secondary)
-                VStack(spacing: 8) {
-                    ForEach(sortedAgents, id: \.offset) { index, name in
-                        let count = agents[name]?.count ?? 0
-                        let fraction = CGFloat(count) / CGFloat(maxAgentCount)
-                        Button {
-                            agent = agent == name ? "all" : name
-                        } label: {
-                            HStack(spacing: 10) {
-                                Circle().fill(agentColors[index]).frame(width: 8, height: 8)
-                                filterIcon("Agent", value: name)
-                                Text(name).font(.subheadline.weight(.medium)).lineLimit(1)
-                                Spacer(minLength: 8)
-                                GeometryReader { geometry in
-                                    Capsule().fill(Color.secondary.opacity(0.16))
-                                        .overlay(alignment: .leading) {
-                                            if count > 0 {
-                                                Capsule().fill(agentColors[index])
-                                                    .frame(width: max(4, geometry.size.width * fraction))
-                                            }
-                                        }
-                                }.frame(width: 96, height: 6)
-                                Text("\(count)").font(.subheadline.weight(.medium)).monospacedDigit()
-                                    .foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
-                            }
-                            .padding(.horizontal, 12).padding(.vertical, 9)
-                            .background(agent == name ? agentColors[index].opacity(0.14) : Color.primary.opacity(0.04),
-                                        in: RoundedRectangle(cornerRadius: 8))
-                        }.buttonStyle(.plain)
+                if agent != "all" {
+                    Button {
+                        agent = "all"
+                    } label: {
+                        Label("All agents", systemImage: "chevron.left")
                     }
+                    .buttonStyle(.link)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                if showModels {
+                    modelsRanking
+                } else {
+                    agentsRanking
                 }
             }
             languagesCard
+        }
+    }
+
+    private func usageTab(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 7) {
+                Text(title).font(.subheadline.weight(selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? .primary : .secondary)
+                Rectangle().fill(selected ? coral : .clear).frame(height: 2)
+            }
+            .fixedSize()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var agentsRanking: some View {
+        let agents = Dictionary(grouping: statistics.prompts, by: \.agent)
+        let maxAgentCount = max(1, agentNames.map { agents[$0]?.count ?? 0 }.max() ?? 1)
+        let sortedAgents = Array(agentNames.enumerated()).sorted {
+            (agents[$0.element]?.count ?? 0) > (agents[$1.element]?.count ?? 0)
+        }
+        return VStack(spacing: 8) {
+            ForEach(sortedAgents, id: \.offset) { index, name in
+                let count = agents[name]?.count ?? 0
+                let fraction = CGFloat(count) / CGFloat(maxAgentCount)
+                Button {
+                    agent = agent == name ? "all" : name
+                } label: {
+                    HStack(spacing: 10) {
+                        Circle().fill(agentColors[index]).frame(width: 8, height: 8)
+                        filterIcon("Agent", value: name)
+                        Text(name).font(.subheadline.weight(.medium)).lineLimit(1)
+                        Spacer(minLength: 8)
+                        GeometryReader { geometry in
+                            Capsule().fill(Color.secondary.opacity(0.16))
+                                .overlay(alignment: .leading) {
+                                    if count > 0 {
+                                        Capsule().fill(agentColors[index])
+                                            .frame(width: max(4, geometry.size.width * fraction))
+                                    }
+                                }
+                        }.frame(width: 96, height: 6)
+                        Text("\(count)").font(.subheadline.weight(.medium)).monospacedDigit()
+                            .foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 9)
+                    .background(agent == name ? agentColors[index].opacity(0.14) : Color.primary.opacity(0.04),
+                                in: RoundedRectangle(cornerRadius: 8))
+                }.buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var modelsRanking: some View {
+        let groups = Dictionary(grouping: statistics.modelInteractions, by: \.model)
+        let ranked = groups.keys.sorted {
+            let left = groups[$0]?.count ?? 0
+            let right = groups[$1]?.count ?? 0
+            return left == right ? $0 < $1 : left > right
+        }
+        let maximum = max(1, ranked.first.flatMap { groups[$0]?.count } ?? 0)
+        return VStack(alignment: .leading, spacing: 12) {
+            Divider()
+            if ranked.isEmpty {
+                Text("No model activity recorded for this period.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            ForEach(ranked, id: \.self) { model in
+                let turns = groups[model] ?? []
+                let efforts = Set(turns.map(\.effort))
+                modelRow(model, count: turns.count, maximum: maximum,
+                         effort: efforts.count == 1 ? turns.first?.effort : nil)
+            }
+        }
+    }
+
+    private func modelRow(_ name: String, count: Int, maximum: Int, effort: String?) -> some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 5) {
+                Text(name).font(.subheadline.weight(.medium)).lineLimit(1)
+                if let effort {
+                    Text(effort).font(.caption2).foregroundStyle(.secondary)
+                        .padding(.horizontal, 5).padding(.vertical, 2)
+                        .background(coral.opacity(0.12), in: Capsule())
+                }
+            }
+            .frame(width: 150, alignment: .leading)
+            .help(name)
+            GeometryReader { geometry in
+                Capsule().fill(Color.secondary.opacity(0.16))
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(coral)
+                            .frame(width: geometry.size.width * CGFloat(count) / CGFloat(maximum))
+                    }
+            }
+            .frame(height: 6)
+            Text("\(count)").font(.subheadline).monospacedDigit()
+                .foregroundStyle(.secondary).frame(minWidth: 32, alignment: .trailing)
         }
     }
 
