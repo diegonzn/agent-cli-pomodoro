@@ -316,7 +316,7 @@ main{padding:8px 22px 36px}.heading{display:flex;align-items:center;justify-cont
     const langEvents = Array.isArray(data.languages) ? data.languages : [];
     const selectedProj = $('project').value === 'all' ? null : allProjects[Number($('project').value)];
     const startKey = dateKey(dates[30 - days]), endKey = dateKey(dates[29]);
-    const matchLang = row => !selectedProj || row.project === selectedProj;
+    const matchLang = row => selectedProj === null || row.project === selectedProj;
     const priorLangs = new Set(langEvents.filter(row => matchLang(row) && row.day < startKey).map(row => row.language));
     const langTotals = new Map();
     langEvents.filter(row => matchLang(row) && row.day >= startKey && row.day <= endKey)
