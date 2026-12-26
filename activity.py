@@ -3,7 +3,7 @@
 """Build a local activity dashboard from CLI history and completed Codex turns."""
 
 from datetime import datetime, timedelta
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import closing
 import json
 import base64
@@ -50,58 +50,73 @@ LANGUAGE_MAP = {
 }
 
 
+def git_output(directory, *args, timeout=2):
+    try:
+        result = subprocess.run(["git", "-C", str(directory), *args],
+                                capture_output=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return b""
+    return result.stdout if result.returncode == 0 else b""
+
+
+def git_history_paths(root, cutoff):
+    output = git_output(root, "log", f"--since=@{int(cutoff)}", "--format=%x00%ct",
+                        "--no-show-signature", "--name-only", "-z", timeout=3)
+    fields = iter(output.split(b"\0"))
+    day = None
+    first_path = False
+    for field in fields:
+        if not field:
+            stamp = next(fields, b"")
+            day = datetime.fromtimestamp(int(stamp)).date().isoformat() if stamp.isdigit() else None
+            first_path = True
+        elif day is not None:
+            if first_path:
+                # Git adds a newline before the first name after each commit header.
+                field = field.removeprefix(b"\n")
+                first_path = False
+            if field:
+                yield day, field
+
+
 def project_language_events(projects, cutoff, today_key):
-    """Collect daily file-change counts by language from git history and working tree."""
+    """Count Git file changes under the most specific recorded project folder."""
     counts = Counter()
-    seen_roots = set()
+    projects_by_root = defaultdict(dict)
     git_projects = set()
     for project in sorted({p for p in projects if p}):
         path = Path(project)
         if not path.is_dir():
             continue
-        try:
-            root_proc = subprocess.run(
-                ["git", "-C", str(path), "rev-parse", "--show-toplevel"],
-                capture_output=True, text=True, timeout=2
-            )
-            if root_proc.returncode != 0:
-                continue
-            root = root_proc.stdout.strip()
-            if not root:
-                continue
+        root = git_output(path, "rev-parse", "--show-toplevel").removesuffix(b"\n")
+        if root:
+            projects_by_root[Path(os.fsdecode(root))].setdefault(path.resolve(), project)
             git_projects.add(project)
-            if root in seen_roots:
-                continue
-            seen_roots.add(root)
-            log_proc = subprocess.run(
-                ["git", "-C", root, "log", f"--since=@{int(cutoff)}", "--format=COMMIT:%ct", "--name-only"],
-                capture_output=True, text=True, timeout=3
-            )
-            current_day = None
-            if log_proc.returncode == 0:
-                for line in log_proc.stdout.splitlines():
-                    if line.startswith("COMMIT:"):
-                        try:
-                            ts = int(line.split(":", 1)[1].strip())
-                            current_day = datetime.fromtimestamp(ts).date().isoformat()
-                        except ValueError:
-                            current_day = None
-                    elif current_day and line.strip():
-                        lang = LANGUAGE_MAP.get(Path(line.strip()).suffix.lower())
-                        if lang:
-                            counts[(current_day, lang, project)] += 1
-            for cmd in (
-                ["git", "-C", root, "diff", "--name-only"],
-                ["git", "-C", root, "diff", "--cached", "--name-only"],
-            ):
-                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=2)
-                if proc.returncode == 0:
-                    for line in proc.stdout.splitlines():
-                        lang = LANGUAGE_MAP.get(Path(line.strip()).suffix.lower())
-                        if lang:
-                            counts[(today_key, lang, project)] += 1
-        except (OSError, subprocess.SubprocessError):
-            continue
+
+    for root, project_paths in projects_by_root.items():
+        def count(day, filename):
+            changed = root / os.fsdecode(filename)
+            language = LANGUAGE_MAP.get(changed.suffix.lower())
+            if not language:
+                return
+            for parent in changed.parents:
+                if parent in project_paths:
+                    counts[(day, language, project_paths[parent])] += 1
+                    break
+
+        for day, filename in git_history_paths(root, cutoff):
+            count(day, filename)
+
+        working_paths = set()
+        for args in (
+            ("diff", "--name-only", "-z"),
+            ("diff", "--cached", "--name-only", "-z"),
+            ("ls-files", "--others", "--exclude-standard", "-z"),
+        ):
+            working_paths.update(git_output(root, *args).split(b"\0"))
+        for filename in working_paths - {b""}:
+            count(today_key, filename)
+
     return ([{"day": day, "language": lang, "project": project, "count": count}
              for (day, lang, project), count in sorted(counts.items())],
             sorted(git_projects))
@@ -312,7 +327,8 @@ def collect(home, directory, history, now=None):
         entry["break_minutes"] = worked_minutes
         if day == today_key:
             break_interruptions = interrupted_count
-    unique_projects = sorted({event["project"] for event in prompts.values() if event["project"]})
+    unique_projects = {event["project"] for event in prompts.values()}
+    unique_projects.update(event["project"] for event in intervals)
     languages, git_projects = project_language_events(unique_projects, cutoff, today_key)
     return {"today": today_key, "prompts": list(prompts.values()),
             "intervals": intervals, "focus": focus,

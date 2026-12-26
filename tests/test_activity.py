@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -14,6 +15,42 @@ import activity
 
 
 class ActivityTests(unittest.TestCase):
+    def test_languages_for_nested_projects_and_untracked_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            first = root / "first"
+            second = root / "second"
+            first.mkdir()
+            second.mkdir()
+
+            def git(*args):
+                subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+
+            git("init")
+            git("config", "user.email", "test@example.com")
+            git("config", "user.name", "Test")
+            git("config", "core.quotePath", "true")
+            (first / "é.py").write_text("initial")
+            (second / "\nother.swift").write_text("initial")
+            (root / ".gitignore").write_text("ignored.rs\n")
+            git("add", ".")
+            git("commit", "-m", "Initial files")
+            (first / "é.py").write_text("changed")
+            git("add", ".")
+            (first / "é.py").write_text("changed again")
+            (second / "new.rs").touch()
+            (second / "ignored.rs").touch()
+
+            now = datetime.now()
+            today = now.date().isoformat()
+            projects = [str(root), str(first), str(second)]
+            events, git_projects = activity.project_language_events(
+                projects, now.timestamp() - 86400, today)
+            self.assertEqual(git_projects, sorted(projects))
+            self.assertEqual({(row["project"], row["language"]): row["count"] for row in events},
+                             {(str(first), "Python"): 2, (str(second), "Swift"): 1,
+                              (str(second), "Rust"): 1})
+
     def test_history_and_incremental_completed_turns(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)
@@ -60,6 +97,20 @@ class ActivityTests(unittest.TestCase):
             self.assertEqual(len(activity.collect(home, directory, {}, now)["intervals"]), 2)
             self.assertEqual(len(activity.collect(home, directory, {}, now)["intervals"]), 2)
             self.assertNotIn("PRIVATE", (directory / "activity-cache.json").read_text())
+
+            interval_project = home / "interval-only"
+            interval_project.mkdir()
+            subprocess.run(["git", "-C", str(interval_project), "init"],
+                           check=True, capture_output=True)
+            (interval_project / "main.py").touch()
+            with closing(sqlite3.connect(profile / "state_1.sqlite")) as conn, conn:
+                conn.execute("INSERT INTO threads VALUES (?, ?, ?)",
+                             ("interval-only", str(interval_project), str(profile / "interval.jsonl")))
+            (profile / "interval.jsonl").write_text(json.dumps(turn("interval-only", stamp)) + "\n")
+            data = activity.collect(home, directory, {}, now)
+            self.assertIn(str(interval_project), data["git_projects"])
+            self.assertTrue(any(row["project"] == str(interval_project) and row["language"] == "Python"
+                                for row in data["languages"]))
 
 
 if __name__ == "__main__":
