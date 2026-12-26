@@ -35,7 +35,9 @@ main{padding:8px 22px 36px}.heading{display:flex;align-items:center;justify-cont
   #agents-panel .section{margin-top:22px}.heatfoot{margin-top:20px}.insight{margin-top:17px}
 }
 @media(min-width:760px) and (max-width:960px){body{padding:22px}.dashboard-grid{grid-template-columns:1fr}#summary{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}}
- .detail{margin:10px 0 0;padding:9px 12px;background:#f8ded2;border:1px solid #ead0c2;border-radius:8px;align-items:baseline;font-size:12px;line-height:1.2;min-height:40px;color:#704133}.detail b{font-size:14px;font-weight:700}.day[aria-pressed=true]{background:#d9604718;border-radius:5px}.day[aria-pressed=true] .day-label{color:#a34532}.bar-area{margin-top:12px}@media(max-width:370px){.period{flex-wrap:wrap}}.mode-breakdown{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.mode-breakdown>div{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff9f6;border-radius:9px;padding:10px 11px}.mode-breakdown b{font-size:35px;font-weight:700;line-height:1}.mode-breakdown span{font-size:12px;font-weight:600;line-height:1.3}.mode-breakdown small{font-size:11px;font-weight:400;color:#806052}button:disabled{cursor:default}.day:disabled .bar{background:#b8b4b0}.daily-chart.monthly .day-label{display:none}.daily-chart.monthly{gap:2px}.month-axis{position:relative;height:15px;margin-left:34px;color:#927b72;font-size:10px;white-space:nowrap}.month-axis span{position:absolute;transform:translateX(-50%)}.month-axis span:first-child{left:0!important;transform:none}.month-axis span:last-child{left:auto!important;right:0;transform:none}@media(min-width:760px){.month-axis{margin-left:42px}}</style>
+ .detail{margin:10px 0 0;padding:9px 12px;background:#f8ded2;border:1px solid #ead0c2;border-radius:8px;align-items:baseline;font-size:12px;line-height:1.2;min-height:40px;color:#704133}.detail b{font-size:14px;font-weight:700}.day[aria-pressed=true]{background:#d9604718;border-radius:5px}.day[aria-pressed=true] .day-label{color:#a34532}.bar-area{margin-top:12px}@media(max-width:370px){.period{flex-wrap:wrap}}.mode-breakdown{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.mode-breakdown>div{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff9f6;border-radius:9px;padding:10px 11px}.mode-breakdown b{font-size:35px;font-weight:700;line-height:1}.mode-breakdown span{font-size:12px;font-weight:600;line-height:1.3}.mode-breakdown small{font-size:11px;font-weight:400;color:#806052}button:disabled{cursor:default}.day:disabled .bar{background:#b8b4b0}.daily-chart.monthly .day-label{display:none}.daily-chart.monthly{gap:2px}.month-axis{position:relative;height:15px;margin-left:34px;color:#927b72;font-size:10px;white-space:nowrap}.month-axis span{position:absolute;transform:translateX(-50%)}.month-axis span:first-child{left:0!important;transform:none}.month-axis span:last-child{left:auto!important;right:0;transform:none}@media(min-width:760px){.month-axis{margin-left:42px}}.usage-tabs{display:flex;gap:12px;align-self:stretch}.usage-tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:0 3px;font-size:13px}.usage-tabs button[aria-pressed=true]{border-bottom-color:#d96047;font-weight:650}
+.model-rank{display:grid;grid-template-columns:minmax(85px,1fr) minmax(24px,2fr) auto;gap:8px;align-items:center;margin:12px 0;font-size:13px}.model-rank .rank-track{grid-column:auto}.model-rank .model-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
 </head>
 <body>
 <div class="phone" id="pomodoro-activity">
@@ -57,7 +59,7 @@ main{padding:8px 22px 36px}.heading{display:flex;align-items:center;justify-cont
 <section class="section"><div class="section-title"><h2>Your busiest hours</h2><button class="link" data-go="activity">View hours</button></div><div class="insight"><div class="insight-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17l6-6 4 4 7-8M15 7h5v5"/></svg></div><div><strong id="peak-summary"></strong><small id="peak-summary-detail"></small></div></div></section>
 </div>
 <div class="left-col"><div id="activity" class="tab-panel" hidden><h2>Busiest hours</h2><p class="sub">Interactions in 2-hour windows</p><div class="insight"><div><strong class="peak" id="peak"></strong><small id="peak-count"></small></div></div><div class="heatmap" id="heatmap"></div><div class="heatfoot"><span id="hour-detail" aria-live="polite"></span><div class="heatlegend"><span>Less</span><i style="--level:0"></i><i style="--level:25"></i><i style="--level:50"></i><i style="--level:75"></i><i style="--level:100"></i><span>More</span></div></div></div><div id="insight-strip" class="insight-strip" hidden></div></div>
-<div id="agents-panel" class="tab-panel" hidden><h2>Projects</h2><p class="sub">Interactions by project</p><div class="rankings" id="projects"></div><section class="section"><h2>Agents</h2><p class="sub">Interactions by agent</p><div class="agent-stack" id="agent-stack"></div><div class="rankings" id="agents"></div></section><section class="section" id="languages-section" hidden><h2>Languages</h2><p class="sub">Files changed by language</p><div class="lang-stack" id="language-stack"></div><div class="lang-grid" id="languages"></div></section></div>
+<div id="agents-panel" class="tab-panel" hidden><h2>Projects</h2><p class="sub">Interactions by project</p><div class="rankings" id="projects"></div><section class="section"><div class="section-title"><div><h2 id="usage-title">Agents</h2><p class="sub" id="usage-subtitle">Interactions by agent</p></div><div class="usage-tabs" aria-label="Agent usage"><button data-usage="agents" aria-pressed="true">Agents</button><button data-usage="models" aria-pressed="false">Models</button></div></div><div id="agents-usage"><div class="agent-stack" id="agent-stack"></div><div class="rankings" id="agents"></div></div><div id="models" hidden></div></section><section class="section" id="languages-section" hidden><h2>Languages</h2><p class="sub">Files changed by language</p><div class="lang-stack" id="language-stack"></div><div class="lang-grid" id="languages"></div></section></div>
 </div>
 </main>
 </div>
@@ -96,7 +98,7 @@ main{padding:8px 22px 36px}.heading{display:flex;align-items:center;justify-cont
     $('warnings').textContent = data.warnings.join(' ');
     $('warnings').hidden = false;
   }
-  let days = 7, metric = 'focus', selectedDay = 29, selectedHour = null, activeTab = 'summary';
+  let days = 7, metric = 'focus', selectedDay = 29, selectedHour = null, activeTab = 'summary', usage = 'agents';
   const desktop = window.matchMedia('(min-width: 760px)');
   function updatePanels() {
     root.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x.dataset.tab===activeTab));
@@ -151,7 +153,7 @@ main{padding:8px 22px 36px}.heading{display:flex;align-items:center;justify-cont
     const daily = dates.map((date,d) => {
       const focus = data.focus[dateKey(date)] || {};
       const start = rangeStart(d), end = rangeEnd(d);
-      return {d, focus:Number(focus.minutes)||0, breakMinutes:Number(focus.break_minutes)||0, breakCount:Number(focus.break_count)||0, breakTotalMinutes:Number(focus.break_total_minutes)||0, count:Number(focus.count)||0,
+      return {d, focus:(Number(focus.minutes)||0)+(Number(focus.partial_seconds)||0)/60, breakMinutes:Number(focus.break_minutes)||0, breakCount:Number(focus.break_count)||0, breakTotalMinutes:Number(focus.break_total_minutes)||0, count:Number(focus.count)||0,
         prompts:prompts.filter(row => row.time >= start && row.time < end).length,
         seconds:runtime(intervals.filter(row => row.end > start && row.start < end)
           .map(row => ({...row,start:Math.max(row.start,start),end:Math.min(row.end,end)}))).seconds};
@@ -317,6 +319,35 @@ main{padding:8px 22px 36px}.heading{display:flex;align-items:center;justify-cont
     const selectedProj = $('project').value === 'all' ? null : allProjects[Number($('project').value)];
     const startKey = dateKey(dates[30 - days]), endKey = dateKey(dates[29]);
     const matchLang = row => selectedProj === null || row.project === selectedProj;
+    const showingModels = usage === 'models';
+    $('usage-title').textContent = showingModels ? 'Models' : 'Agents';
+    $('usage-subtitle').textContent = showingModels ? 'Recorded turns by model' : 'Interactions by agent';
+    $('agents-usage').hidden = showingModels;
+    $('models').hidden = !showingModels;
+    root.querySelectorAll('[data-usage]').forEach(button =>
+      button.setAttribute('aria-pressed', button.dataset.usage === usage));
+    if (showingModels) {
+      const selectedAgent = $('agent').value;
+      const start = rangeStart(30 - days), end = rangeEnd(29);
+      const groups = new Map();
+      for (const row of data.models || []) {
+        if (!matchLang(row) || (selectedAgent !== 'all' && row.agent !== selectedAgent)
+            || row.time < start || row.time >= end) continue;
+        const group = groups.get(row.model) || {count:0, efforts:new Set()};
+        group.count++;
+        group.efforts.add(row.effort);
+        groups.set(row.model, group);
+      }
+      const rankedModels = [...groups].sort((a,b) => b[1].count-a[1].count || a[0].localeCompare(b[0]));
+      const maximum = rankedModels[0]?.[1].count || 1;
+      $('models').innerHTML = rankedModels.map(([name, {count, efforts}]) => {
+        const effort = efforts.size === 1 ? [...efforts][0] : null;
+        return '<div class="model-rank"><span class="model-name" title="'+escape(name)+'">'+escape(name)
+          +(effort ? '<span class="lang-badge">'+escape(effort)+'</span>' : '')
+          +'</span><div class="rank-track"><i style="width:'+count/maximum*100
+          +'%"></i></div><span class="value">'+number(count)+'</span></div>';
+      }).join('') || '<p class="sub">No model activity recorded for this period.</p>';
+    }
     const priorLangs = new Set(langEvents.filter(row => matchLang(row) && row.day < startKey).map(row => row.language));
     const langTotals = new Map();
     langEvents.filter(row => matchLang(row) && row.day >= startKey && row.day <= endKey)
@@ -343,6 +374,7 @@ main{padding:8px 22px 36px}.heading{display:flex;align-items:center;justify-cont
       activeTab=b.dataset.tab||b.dataset.go;updatePanels();return;
     }
     if(b.dataset.days){days=Number(b.dataset.days);selectedDay=29;selectedHour=null;root.querySelectorAll('[data-days]').forEach(x=>x.setAttribute('aria-pressed',x===b));}
+    else if(b.dataset.usage){usage=b.dataset.usage;}
     else if(b.dataset.metric){metric=b.dataset.metric;root.querySelectorAll('[data-metric]').forEach(x=>x.setAttribute('aria-pressed',x===b));}
     else if(b.dataset.day){selectedDay=Number(b.dataset.day);}
     else if(b.dataset.hour){selectedHour=Number(b.dataset.hour);}

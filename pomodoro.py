@@ -23,6 +23,7 @@ STATE = Path(os.environ.get("POMODORO_STATE_PATH", str(
 HISTORY = STATE.with_name("history.json") if STATE.name == "state.json" else STATE.with_suffix(".history.json")
 MODES = {25: (25 * 60, 5 * 60), 50: (50 * 60, 10 * 60)}
 DEFAULT_MODE = 50
+BREAK_CHOICES = (5, 10, 15, 30)
 LONG_BREAK = 30 * 60
 SET_SIZE = 4
 TOMATO_ICON = Path.home() / ".local/share/pomodoro/tomato-focus.icns"
@@ -58,6 +59,7 @@ def reset_for_new_day(state, today):
                  cycle_mode=state["mode"], day=today)
     state.pop("break_finished", None)
     state.pop("break_started", None)
+    state.pop("finished_focus", None)
 
 
 def advance(state, now):
@@ -131,6 +133,23 @@ def record_history(events):
         entry["minutes"] = int(entry.get("minutes", 0)) + int(minutes)
         history[day] = entry
     write_json(HISTORY, history)
+
+
+def record_finished_focus(state):
+    finished = state.get("finished_focus")
+    if not finished or finished.get("recorded"):
+        return
+    if finished["seconds"] > 0:
+        history = load_history()
+        entry = history.get(finished["day"])
+        if not isinstance(entry, dict):
+            entry = {"count": 0, "minutes": 0}
+        sessions = entry.setdefault("partial_sessions", {})
+        if finished["id"] not in sessions:
+            sessions[finished["id"]] = finished["seconds"]
+            history[finished["day"]] = entry
+            write_json(HISTORY, history)
+    state["finished_focus"] = {**finished, "recorded": True}
 
 
 def record_break(day, start, end):
@@ -479,8 +498,10 @@ def open_activity(open_window=True, browser=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", nargs="?", default="menu" if sys.stdin.isatty() else "status",
-                        choices=["start", "pause", "resume", "reset", "status", "menu",
+                        choices=["start", "pause", "resume", "finish", "start-break", "dismiss-finish",
+                                 "skip-break", "reset", "status", "menu",
                                  "classic", "extended", "sound", "silence", "history", "activity", "tick"])
+    parser.add_argument("--minutes", type=int, choices=BREAK_CHOICES, help="Duration for start-break.")
     parser.add_argument("--days", type=int, default=14,
                         help="Number of days to show with the history command.")
     parser.add_argument("--no-open", action="store_true",
@@ -522,6 +543,7 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX)
         state = load()
         previous = state.copy()
+        record_finished_focus(state)
         now = time.time()
         messages, completed_events = advance(state, now)
         if command == "start" and state["phase"] == "ready":
@@ -534,6 +556,7 @@ def main():
             state.update(phase="focus", deadline=now + MODES[mode][0], paused=None,
                          cycle_mode=mode, day=local_day(now))
             state.pop("break_finished", None)
+            state.pop("finished_focus", None)
             if STATE.with_suffix(".alarm-active").exists():
                 STATE.with_suffix(".alarm-stop").touch()
             STATE.with_suffix(".notice").unlink(missing_ok=True)
@@ -544,6 +567,34 @@ def main():
         elif command in ("resume", "start") and state["paused"] is not None:
             state["deadline"] = now + state["paused"]
             state["paused"] = None
+        elif command == "finish" and state["phase"] == "focus":
+            remaining = state["paused"] if state["paused"] is not None else state["deadline"] - now
+            planned = MODES[state["cycle_mode"]][0]
+            elapsed = max(0, planned - math.ceil(remaining))
+            today = local_day(now)
+            if state["day"] != today:
+                state["completed"] = 0
+            state.update(phase="ready", deadline=None, paused=None, day=today,
+                         finished_focus={"id": uuid.uuid4().hex, "day": today, "seconds": elapsed})
+            # Persist the intent first so a retry can finish recording the same session.
+            save(state)
+            record_finished_focus(state)
+        elif command == "start-break" and state.get("finished_focus"):
+            state.pop("finished_focus")
+            duration = args.minutes * 60 if args.minutes is not None else MODES[state["cycle_mode"]][1]
+            state.update(phase="break", deadline=now + duration, paused=None, break_started=now)
+        elif command == "skip-break" and state["phase"] == "break":
+            break_start = state.pop("break_started", None)
+            if isinstance(break_start, (int, float)) and local_day(break_start) == local_day(now):
+                record_break(local_day(break_start), break_start, now)
+            state.update(phase="ready", deadline=None, paused=None, break_finished=True)
+            if state["completed"] == SET_SIZE:
+                state["completed"] = 0
+            if STATE.with_suffix(".alarm-active").exists():
+                STATE.with_suffix(".alarm-stop").touch()
+            STATE.with_suffix(".notice").unlink(missing_ok=True)
+        elif command == "dismiss-finish":
+            state.pop("finished_focus", None)
         elif command == "reset":
             state = initial(state["mode"], day=local_day(now))
             STATE.with_suffix(".notice").unlink(missing_ok=True)

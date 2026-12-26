@@ -25,9 +25,17 @@ struct ActivityReport: Decodable {
         let project: String
         let session: String
     }
+    struct ModelInteraction: Decodable {
+        let time: Double
+        let agent: String
+        let project: String
+        let model: String
+        let effort: String?
+    }
     struct Focus: Decodable {
         let count: Int
         let minutes: Int
+        let partialSeconds: Int?
         let breakMinutes: Int?
         let breakCount: Int?
         let breakTotalMinutes: Int?
@@ -35,6 +43,7 @@ struct ActivityReport: Decodable {
         enum CodingKeys: String, CodingKey {
             case count
             case minutes
+            case partialSeconds = "partial_seconds"
             case breakMinutes = "break_minutes"
             case breakCount = "break_count"
             case breakTotalMinutes = "break_total_minutes"
@@ -49,6 +58,7 @@ struct ActivityReport: Decodable {
     let today: String
     let prompts: [Prompt]
     let intervals: [Interval]
+    let models: [ModelInteraction]?
     let focus: [String: Focus]
     let breakInterruptions: Int?
     let languages: [LanguageEvent]?
@@ -56,7 +66,7 @@ struct ActivityReport: Decodable {
     let warnings: [String]
 
     enum CodingKeys: String, CodingKey {
-        case today, prompts, intervals, focus, warnings, languages
+        case today, prompts, intervals, models, focus, warnings, languages
         case breakInterruptions = "break_interruptions"
         case gitProjects = "git_projects"
     }
@@ -75,6 +85,8 @@ struct ActivityStatistics {
         let id: Int
         let date: Date
         let focus: Int
+        let partialSeconds: Int
+        var focusSeconds: Int { focus * 60 + partialSeconds }
         let breakMinutes: Int
         let breakCount: Int
         let breakTotalMinutes: Int
@@ -127,12 +139,21 @@ struct ActivityStatistics {
         return report.prompts.filter { matches($0.project, $0.agent) && $0.time >= start && $0.time < end }
     }
 
+    var modelInteractions: [ActivityReport.ModelInteraction] {
+        let start = periodStart
+        let end = periodEnd
+        return (report.models ?? []).filter {
+            matches($0.project, $0.agent) && $0.time >= start && $0.time < end
+        }
+    }
+
     var daily: [Day] {
         let grouped = Dictionary(grouping: prompts) { calendar.startOfDay(for: Date(timeIntervalSince1970: $0.time)) }
         return dates.enumerated().map { index, date in
             let key = dateKey(date)
             let focus = report.focus[key]
             return Day(id: index, date: date, focus: focus?.minutes ?? 0,
+                       partialSeconds: focus?.partialSeconds ?? 0,
                        breakMinutes: focus?.breakMinutes ?? 0,
                        breakCount: focus?.breakCount ?? 0,
                        breakTotalMinutes: focus?.breakTotalMinutes ?? 0,

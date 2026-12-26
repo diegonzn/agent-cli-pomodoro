@@ -15,6 +15,8 @@ struct TimerPanelSnapshot: Equatable {
     var alarmActive = false
     var intervalAlarmActive = false
     var breakFinished = false
+    var finishedFocusSeconds: Int?
+    var suggestedBreakMinutes = 10
 
     var action: String { phase == "ready" ? "start" : paused ? "resume" : "pause" }
     var actionLabel: String { phase == "ready" ? "Start" : paused ? "Resume" : "Pause" }
@@ -38,7 +40,7 @@ struct TimerPanelControls: View {
         let state = store.snapshot
         let color = state.phase == "ready" ? Color.secondary : coral
         VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 12) {
+            HStack(spacing: state.phase == "focus" ? 8 : 12) {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 5) {
                         Circle().fill(color).frame(width: 6, height: 6)
@@ -46,27 +48,35 @@ struct TimerPanelControls: View {
                     }
                     Text(state.clock).font(.system(size: 32, weight: .semibold, design: .monospaced))
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
+                .layoutPriority(1)
                 Spacer(minLength: 2)
                 VStack(alignment: .trailing, spacing: 3) {
                     Text("\(state.todayCount)").font(.system(size: 23, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                     Text("Pomodoros today").font(.caption2).foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
                 Divider().frame(height: 32)
-                if state.phase != "ready" || state.completed > 0 {
+                if state.phase == "focus" {
                     Button {
-                        onCommand("reset")
+                        onCommand("finish")
                     } label: {
-                        Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 31, height: 34)
-                            .background(Color.primary.opacity(0.055), in: Circle())
-                            .contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                        .help("Reset cycle")
-                        .accessibilityLabel("Reset cycle")
+                        Label("Finish", systemImage: "stop.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color(red: 1, green: 0.62, blue: 0.50))
+                            .padding(.horizontal, 10)
+                            .frame(height: 34)
+                            .background(coral.opacity(0.10), in: Capsule())
+                            .overlay(Capsule().strokeBorder(coral.opacity(0.45)))
+                            .contentShape(Capsule())
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Finish focus session")
                 }
                 Button {
                     onCommand(state.action)
@@ -80,6 +90,7 @@ struct TimerPanelControls: View {
                     .frame(height: 34)
                     .background(Color(nsColor: .labelColor), in: Capsule())
                     .contentShape(Rectangle())
+                    .fixedSize(horizontal: true, vertical: false)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(state.actionLabel + " Pomodoro")
@@ -146,6 +157,8 @@ struct BreakPanelControls: View {
                     Label(state.paused ? "Resume break" : "Pause break", systemImage: state.actionIcon)
                 }
                 .buttonStyle(.borderless)
+                Button("Skip break") { onCommand("skip-break") }
+                    .buttonStyle(.borderless)
                 if state.alarmActive {
                     Button {
                         onCommand("silence")
@@ -229,6 +242,49 @@ private struct BreakEntranceMark: View {
                              with: .color(color.opacity(1 - progress)))
             }
         }.frame(width: 96, height: 96)
+    }
+}
+
+struct FocusFinishedControls: View {
+    @ObservedObject var store: TimerPanelStore
+    let onCommand: (String) -> Void
+    let onDone: () -> Void
+    @State private var breakMinutes: Int?
+
+    var body: some View {
+        let seconds = store.snapshot.finishedFocusSeconds ?? 0
+        let duration = seconds < 60 ? "\(seconds)s"
+            : seconds % 60 == 0 ? "\(seconds / 60)m" : "\(seconds / 60)m \(seconds % 60)s"
+        VStack(spacing: 14) {
+            FocusTomatoMark().accessibilityHidden(true)
+            Text("Nice focus session!").font(.largeTitle.weight(.semibold))
+            Text("You focused for \(duration).")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Picker("Break duration", selection: Binding(
+                get: { breakMinutes ?? store.snapshot.suggestedBreakMinutes },
+                set: { breakMinutes = $0 }
+            )) {
+                ForEach([5, 10, 15, 30], id: \.self) { minutes in
+                    Text("\(minutes)m").tag(minutes)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: 240)
+            Button {
+                onCommand("start-break:\(breakMinutes ?? store.snapshot.suggestedBreakMinutes)")
+            } label: {
+                Label("Start a break", systemImage: "cup.and.saucer.fill")
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Color(red: 0.85, green: 0.36, blue: 0.27))
+            .controlSize(.large)
+            .padding(.top, 6)
+            Button("Done", action: onDone).buttonStyle(.borderless)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
