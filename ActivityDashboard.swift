@@ -33,18 +33,52 @@ struct ActivityDashboard: View {
             let wide = geometry.size.width >= 760
             ScrollView {
                 VStack(alignment: .leading, spacing: wide ? 18 : 12) {
-                    HStack {
+                    HStack(alignment: .center, spacing: 8) {
                         Text("Your activity").font(.system(size: wide ? 36 : 30, weight: .bold))
                         Spacer()
+                        Menu {
+                            Button { days = 1 } label: {
+                                if days == 1 { Label("Today", systemImage: "checkmark") } else { Text("Today") }
+                            }
+                            Button { days = 7 } label: {
+                                if days == 7 { Label("7 days", systemImage: "checkmark") } else { Text("7 days") }
+                            }
+                            Button { days = 30 } label: {
+                                if days == 30 { Label("30 days", systemImage: "checkmark") } else { Text("30 days") }
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(days == 1 ? "Today" : "\(days) days")
+                                    .font(.system(size: 13, weight: .medium))
+                                Image(systemName: "arrowtriangle.down.fill")
+                                    .font(.system(size: 7))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 12)
+                            .frame(height: 32)
+                            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.secondary.opacity(0.28)))
+                        }
+                        .buttonStyle(.plain)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
+                        .onChange(of: days) { _ in selectedDay = 29; selectedHour = nil }
+                        let activeFilters = (project == "all" ? 0 : 1) + (agent == "all" ? 0 : 1)
                         Button {
                             showFilters.toggle()
                             if !showFilters { expandedFilter = nil }
                         } label: {
-                            let activeFilters = (project == "all" ? 0 : 1) + (agent == "all" ? 0 : 1)
-                            Label(activeFilters == 0 ? "Filters" : "Filters (\(activeFilters))",
-                                  systemImage: "slider.horizontal.3")
+                            Image(systemName: "slider.horizontal.3")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(activeFilters > 0 ? coral : .primary)
+                                .frame(width: 32, height: 32)
+                                .background(activeFilters > 0 ? coral.opacity(0.12) : Color.primary.opacity(0.04),
+                                            in: RoundedRectangle(cornerRadius: 8))
+                                .overlay(RoundedRectangle(cornerRadius: 8)
+                                    .strokeBorder(activeFilters > 0 ? coral.opacity(0.45) : Color.secondary.opacity(0.28)))
                         }
-                        .controlSize(.large)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(activeFilters == 0 ? "Filters" : "Filters (\(activeFilters))")
                     }
                     if !showFilters && (project != "all" || agent != "all") {
                         activeFilters
@@ -69,23 +103,37 @@ struct ActivityDashboard: View {
                             }
                         }
                     }
-                    if !wide {
-                        Picker("View", selection: $tab) {
-                            Text("Overview").tag("Overview")
-                            Text("Hours").tag("Hours")
-                            Text("Projects").tag("Projects")
-                        }.pickerStyle(.segmented).labelsHidden()
-                    }
-                    HStack {
-                        Text(days == 1 ? statistics.shortDate(statistics.dates[29]) : statistics.shortDate(statistics.dates[30-days]) + " – " + statistics.shortDate(statistics.dates[29]))
-                            .font(.subheadline).foregroundStyle(.secondary)
+                    HStack(alignment: .bottom, spacing: 22) {
+                        if !wide {
+                            ForEach(["Overview", "Hours", "Projects"], id: \.self) { item in
+                                let selected = tab == item
+                                Button {
+                                    tab = item
+                                } label: {
+                                    VStack(spacing: 9) {
+                                        Text(item)
+                                            .font(.system(size: 14, weight: selected ? .semibold : .medium))
+                                            .foregroundStyle(selected ? .primary : .secondary)
+                                        Rectangle()
+                                            .fill(selected ? coral : .clear)
+                                            .frame(height: 2)
+                                    }
+                                    .fixedSize()
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                         Spacer()
-                        Picker("Period", selection: $days) {
-                            Text("Today").tag(1)
-                            Text("7 days").tag(7)
-                            Text("30 days").tag(30)
-                        }.pickerStyle(.segmented).labelsHidden().frame(width: 210)
-                            .onChange(of: days) { _ in selectedDay = 29; selectedHour = nil }
+                        Text(days == 1 ? statistics.shortDate(statistics.dates[29]) : statistics.shortDate(statistics.dates[30-days]) + " – " + statistics.shortDate(statistics.dates[29]))
+                            .font(.system(size: 13)).foregroundStyle(.secondary)
+                            .padding(.bottom, wide ? 0 : 9)
+                    }
+                    .padding(.top, 10)
+                    .overlay(alignment: .bottom) {
+                        if !wide {
+                            Rectangle().fill(Color.secondary.opacity(0.22)).frame(height: 1)
+                        }
                     }
                     ForEach(report.warnings, id: \.self) { warning in
                         Label(warning, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
