@@ -11,7 +11,100 @@ import math
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
 import tempfile
+
+LANGUAGE_MAP = {
+    ".swift": "Swift",
+    ".py": "Python",
+    ".ts": "TypeScript",
+    ".tsx": "TypeScript",
+    ".js": "JavaScript",
+    ".jsx": "JavaScript",
+    ".mjs": "JavaScript",
+    ".cjs": "JavaScript",
+    ".html": "HTML",
+    ".htm": "HTML",
+    ".css": "CSS",
+    ".scss": "CSS",
+    ".sh": "Shell",
+    ".zsh": "Shell",
+    ".bash": "Shell",
+    ".go": "Go",
+    ".rs": "Rust",
+    ".java": "Java",
+    ".kt": "Kotlin",
+    ".c": "C",
+    ".h": "C",
+    ".cpp": "C++",
+    ".cc": "C++",
+    ".hpp": "C++",
+    ".cs": "C#",
+    ".rb": "Ruby",
+    ".php": "PHP",
+    ".sql": "SQL",
+    ".vue": "Vue",
+    ".svelte": "Svelte",
+    ".dart": "Dart",
+    ".r": "R",
+}
+
+
+def project_language_events(projects, cutoff, today_key):
+    """Collect daily file-change counts by language from git history and working tree."""
+    counts = Counter()
+    seen_roots = set()
+    git_projects = set()
+    for project in sorted({p for p in projects if p}):
+        path = Path(project)
+        if not path.is_dir():
+            continue
+        try:
+            root_proc = subprocess.run(
+                ["git", "-C", str(path), "rev-parse", "--show-toplevel"],
+                capture_output=True, text=True, timeout=2
+            )
+            if root_proc.returncode != 0:
+                continue
+            root = root_proc.stdout.strip()
+            if not root:
+                continue
+            git_projects.add(project)
+            if root in seen_roots:
+                continue
+            seen_roots.add(root)
+            log_proc = subprocess.run(
+                ["git", "-C", root, "log", f"--since=@{int(cutoff)}", "--format=COMMIT:%ct", "--name-only"],
+                capture_output=True, text=True, timeout=3
+            )
+            current_day = None
+            if log_proc.returncode == 0:
+                for line in log_proc.stdout.splitlines():
+                    if line.startswith("COMMIT:"):
+                        try:
+                            ts = int(line.split(":", 1)[1].strip())
+                            current_day = datetime.fromtimestamp(ts).date().isoformat()
+                        except ValueError:
+                            current_day = None
+                    elif current_day and line.strip():
+                        lang = LANGUAGE_MAP.get(Path(line.strip()).suffix.lower())
+                        if lang:
+                            counts[(current_day, lang, project)] += 1
+            for cmd in (
+                ["git", "-C", root, "diff", "--name-only"],
+                ["git", "-C", root, "diff", "--cached", "--name-only"],
+            ):
+                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=2)
+                if proc.returncode == 0:
+                    for line in proc.stdout.splitlines():
+                        lang = LANGUAGE_MAP.get(Path(line.strip()).suffix.lower())
+                        if lang:
+                            counts[(today_key, lang, project)] += 1
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return ([{"day": day, "language": lang, "project": project, "count": count}
+             for (day, lang, project), count in sorted(counts.items())],
+            sorted(git_projects))
 
 
 def atomic_write(path, content):
@@ -219,9 +312,13 @@ def collect(home, directory, history, now=None):
         entry["break_minutes"] = worked_minutes
         if day == today_key:
             break_interruptions = interrupted_count
+    unique_projects = sorted({event["project"] for event in prompts.values() if event["project"]})
+    languages, git_projects = project_language_events(unique_projects, cutoff, today_key)
     return {"today": today_key, "prompts": list(prompts.values()),
             "intervals": intervals, "focus": focus,
             "break_interruptions": break_interruptions,
+            "languages": languages,
+            "git_projects": git_projects,
             "warnings": sorted(set(warnings))}
 
 

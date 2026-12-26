@@ -43,60 +43,52 @@ extension ActivityDashboard {
                 }
                 todayChart(wide: wide)
             } else {
-                HStack {
-                    Text("Daily activity").font(.headline)
-                    Spacer()
-                    Picker("Metric", selection: $metric) {
-                        Text("Focus").tag("Focus"); Text("Prompts").tag("Prompts")
-                    }.pickerStyle(.segmented).labelsHidden().frame(width: 145)
-                }
-                chartSelection(
-                    title: statistics.shortDate(selected.date),
-                    value: metric == "Focus" ? statistics.duration(Double(selected.focus * 60)) : "\(selected.prompts)",
-                    unit: metric == "Focus" ? "focus" : "interactions",
-                    detail: metric == "Focus"
-                        ? "\(selected.prompts) interactions" + (selected.breakMinutes > 0 ? " · \(selected.breakMinutes)m break work" : "")
-                        : statistics.duration(Double(selected.focus * 60)) + " focus"
-                )
-                VStack(spacing: 4) {
-                    HStack(alignment: .bottom, spacing: days == 30 ? 2 : 3) {
-                        ForEach(rows) { row in
-                            let focusValue = metric == "Focus" ? row.focus : row.prompts
-                            let breakValue = metric == "Focus" ? row.breakMinutes : 0
-                            let totalValue = focusValue + breakValue
-                            let barHeight = max(2, CGFloat(totalValue) / CGFloat(maximum) * (wide ? 135 : 92))
-                            let breakHeight = totalValue > 0 && breakValue > 0 ? max(2, barHeight * CGFloat(breakValue) / CGFloat(totalValue)) : 0
+                VStack(spacing: 0) {
+                    HStack(alignment: .bottom, spacing: 18) {
+                        Text("Daily activity").font(.headline).padding(.bottom, 8)
+                        Spacer()
+                        ForEach(["Focus", "Prompts"], id: \.self) { item in
+                            let isSelected = metric == item
                             Button {
-                                selectedDay = row.id
+                                metric = item
                             } label: {
-                                VStack(spacing: 6) {
-                                    Spacer(minLength: 0)
-                                    VStack(spacing: 0) {
-                                        if breakHeight > 0 {
-                                            Rectangle().fill(unripeTomato).frame(height: breakHeight)
-                                        }
-                                        Rectangle()
-                                            .fill(selectedDay == row.id ? coral : coral.opacity(0.37))
-                                    }
-                                    .frame(height: barHeight)
-                                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                                    if days == 7 {
-                                        Text("\(statistics.calendar.component(.day, from: row.date))")
-                                            .font(.caption2.weight(selectedDay == row.id ? .semibold : .regular))
-                                            .foregroundStyle(selectedDay == row.id ? coral : Color.secondary)
-                                            .lineLimit(1)
-                                    }
+                                VStack(spacing: 7) {
+                                    Text(item)
+                                        .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                                        .foregroundStyle(isSelected ? .primary : .secondary)
+                                    Rectangle()
+                                        .fill(isSelected ? coral : .clear)
+                                        .frame(height: 2)
                                 }
-                                .frame(maxWidth: .infinity)
-                                .frame(height: (wide ? 155 : 112) - (days == 30 ? 14 : 0))
-                                .background(selectedDay == row.id ? coral.opacity(0.10) : .clear,
-                                            in: RoundedRectangle(cornerRadius: 6))
+                                .fixedSize()
                                 .contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                                .help(metric == "Focus"
-                                      ? "\(statistics.shortDate(row.date)) · \(statistics.duration(Double(row.focus * 60))) focus" + (row.breakMinutes > 0 ? " · \(row.breakMinutes)m worked during break" : "")
-                                      : "\(statistics.shortDate(row.date)) · \(row.prompts) interactions")
-                                .accessibilityLabel("\(statistics.shortDate(row.date)), \(focusValue) \(metric == "Focus" ? "focus minutes" : "interactions")")
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    Rectangle().fill(Color.secondary.opacity(0.20)).frame(height: 1)
+                }
+                .padding(.top, 6)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(statistics.shortDate(selected.date)).font(.subheadline.weight(.semibold))
+                    Text("·").foregroundStyle(.secondary)
+                    Text(metric == "Focus"
+                         ? "\(selected.prompts) interactions" + (selected.breakMinutes > 0 ? " · \(selected.breakMinutes)m break work" : "")
+                         : statistics.duration(Double(selected.focus * 60)) + " focus")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(metric == "Focus" ? statistics.duration(Double(selected.focus * 60)) : "\(selected.prompts)")
+                        .font(.subheadline.weight(.bold)).foregroundStyle(coral).monospacedDigit()
+                    Text(metric == "Focus" ? "focus" : "interactions")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(.top, 8)
+                .padding(.bottom, 6)
+                VStack(spacing: 4) {
+                    let barAreaHeight: CGFloat = (wide ? 135 : 92)
+                    HStack(alignment: .bottom, spacing: days == 30 ? 2 : 4) {
+                        ForEach(rows) { row in
+                            dailyBar(row: row, maximum: maximum, barAreaHeight: barAreaHeight, unripeTomato: unripeTomato)
                         }
                     }
                     if days == 30 {
@@ -111,7 +103,7 @@ extension ActivityDashboard {
                                 RoundedRectangle(cornerRadius: 2).fill(unripeTomato).frame(width: 9, height: 9)
                             }
                             Spacer()
-                        }.padding(.top, 4)
+                        }.padding(.top, 10)
                     }
                 }
             }
@@ -121,19 +113,71 @@ extension ActivityDashboard {
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(coral.opacity(0.23)))
     }
 
+    private func dailyBar(row: ActivityStatistics.Day, maximum: Int, barAreaHeight: CGFloat, unripeTomato: Color) -> some View {
+        let focusValue = metric == "Focus" ? row.focus : row.prompts
+        let breakValue = metric == "Focus" ? row.breakMinutes : 0
+        let totalValue = focusValue + breakValue
+        let barHeight = totalValue > 0 ? max(2, CGFloat(totalValue) / CGFloat(maximum) * barAreaHeight) : 0
+        let breakHeight = totalValue > 0 && breakValue > 0 ? max(2, barHeight * CGFloat(breakValue) / CGFloat(totalValue)) : 0
+        let isSelected = selectedDay == row.id
+        let tooltip = metric == "Focus"
+            ? "\(statistics.shortDate(row.date)) · \(statistics.duration(Double(row.focus * 60))) focus" + (row.breakMinutes > 0 ? " · \(row.breakMinutes)m worked during break" : "")
+            : "\(statistics.shortDate(row.date)) · \(row.prompts) interactions"
+        return Button {
+            selectedDay = row.id
+        } label: {
+            VStack(spacing: 8) {
+                VStack(spacing: 0) {
+                    if breakHeight > 0 {
+                        Rectangle().fill(unripeTomato).frame(height: breakHeight)
+                    }
+                    if focusValue > 0 {
+                        Rectangle().fill(coral.opacity(isSelected ? 1.0 : 0.85))
+                    }
+                }
+                .frame(height: barHeight)
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .overlay {
+                    if isSelected && barHeight > 0 {
+                        RoundedRectangle(cornerRadius: 4)
+                            .strokeBorder(Color.secondary.opacity(0.32), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: barAreaHeight, alignment: .bottom)
+                if days == 7 {
+                    dayAxisLabel(row)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(tooltip)
+        .accessibilityLabel("\(statistics.shortDate(row.date)), \(focusValue) \(metric == "Focus" ? "focus minutes" : "interactions")")
+    }
+
+    private func dayAxisLabel(_ row: ActivityStatistics.Day) -> some View {
+        Text("\(statistics.calendar.component(.day, from: row.date))")
+            .font(.caption2.weight(selectedDay == row.id ? .semibold : .regular))
+            .foregroundStyle(selectedDay == row.id ? coral : Color.secondary)
+            .monospacedDigit()
+            .lineLimit(1)
+    }
+
     private func monthAxis(rows: [ActivityStatistics.Day]) -> some View {
         GeometryReader { geometry in
+            let gap: CGFloat = 2
+            let columnWidth = (geometry.size.width - CGFloat(rows.count - 1) * gap) / CGFloat(rows.count)
             ForEach([0, 7, 14, 21, 29], id: \.self) { index in
-                let row = rows[index]
-                let center = (CGFloat(index) + 0.5) / 30 * geometry.size.width
-                Text(statistics.shortDate(row.date))
-                    .font(.caption2.weight(selectedDay == row.id ? .semibold : .regular))
-                    .foregroundStyle(selectedDay == row.id ? coral : Color.secondary)
-                    .lineLimit(1)
+                let center = (CGFloat(index) + 0.5) * columnWidth + CGFloat(index) * gap
+                dayAxisLabel(rows[index])
                     .fixedSize()
-                    .position(x: min(max(20, center), geometry.size.width - 20), y: 7)
+                    .position(x: min(max(8, center), geometry.size.width - 8), y: 7)
             }
-        }.frame(height: 14)
+        }
+        .frame(height: 14)
+        .padding(.top, 4)
     }
 
     private func modeSummary(minutes: Int, count: Int) -> some View {
@@ -276,24 +320,30 @@ extension ActivityDashboard {
         }
     }
 
-    private func hourInsight(title: String, count: Int, selected: Bool) -> some View {
-        HStack(spacing: 12) {
+    private var hoursCoral: Color { Color(red: 224.0 / 255, green: 90.0 / 255, blue: 62.0 / 255) }
+
+    private func hourInsight(title: String, count: Int, selected: Bool, isPeak: Bool = false) -> some View {
+        let accent = selected ? hoursCoral : green
+        return HStack(spacing: 12) {
             Image(systemName: selected ? "clock" : "chart.line.uptrend.xyaxis")
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(green)
+                .foregroundStyle(accent)
                 .frame(width: 40, height: 40)
-                .background(green.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
-            VStack(alignment: .leading, spacing: 4) {
+                .background(accent.opacity(selected ? 0.16 : 0.18), in: RoundedRectangle(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: selected ? 3 : 4) {
                 Text(title).font(.subheadline.weight(.semibold))
                     .lineLimit(1).minimumScaleFactor(0.85)
-                Text("\(count) interactions in this window")
+                Text(selected ? (isPeak ? "Busiest window · 2-hour peak" : "2-hour window") : "\(count) interactions in this window")
                     .font(.caption).foregroundStyle(.secondary)
                     .lineLimit(1).minimumScaleFactor(0.85)
             }
             Spacer(minLength: 0)
             if selected {
-                Text("\(count)").font(.title2.weight(.bold)).monospacedDigit()
-                    .frame(width: 48, alignment: .trailing)
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text("\(count)").font(.title2.weight(.bold)).monospacedDigit()
+                    Text("interactions").font(.caption2).foregroundStyle(.secondary)
+                }
+                .frame(minWidth: 56, alignment: .trailing)
             } else {
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -301,8 +351,8 @@ extension ActivityDashboard {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(green.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(green.opacity(0.20)))
+        .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(accent.opacity(selected ? 0.22 : 0.20)))
         .contentShape(Rectangle())
     }
 
@@ -310,34 +360,53 @@ extension ActivityDashboard {
         let values = statistics.hours
         let maximum = values.max() ?? 0
         let peakIndex = values.firstIndex(of: maximum) ?? 0
-        let activeSelection = selectedHour.flatMap { values[$0] > 0 ? $0 : nil }
+        let activeSelection = selectedHour.flatMap { values[$0] > 0 && $0 != peakIndex ? $0 : nil }
         let selection = activeSelection ?? peakIndex
-        return panel {
+        return panel(spacing: 14) {
             Text("Busiest hours").font(.title2.weight(.semibold))
             Text("Interactions in 2-hour windows").font(.subheadline).foregroundStyle(.secondary)
             HStack {
                 Text(activeSelection == nil ? "Busiest window" : "Selected window")
                     .font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 Spacer()
-                Button("Show peak") { selectedHour = nil }.buttonStyle(.link)
+                Button("Show peak") { selectedHour = nil }
+                    .buttonStyle(PeakLinkStyle(coral: hoursCoral))
                     .disabled(activeSelection == nil)
             }.frame(height: 22)
             hourInsight(title: maximum > 0
                         ? statistics.hourLabel(selection) : "No interactions yet",
-                        count: values[selection], selected: true)
-            let rowOrder: [(day: Int, label: String)] = days == 1
-                ? [statistics.dates[29]].map { date in
+                        count: values[selection], selected: true, isPeak: maximum > 0 && activeSelection == nil)
+            hourlyHeatmap(values: values, maximum: maximum, selection: selection)
+            HStack {
+                Text(maximum > 0 ? "\(statistics.hourLabel(selection)) · \(values[selection]) interactions"
+                     : "No interactions in this period")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Text("Less").font(.caption2).foregroundStyle(.secondary)
+                ForEach(0..<5) { index in
+                    RoundedRectangle(cornerRadius: 2).fill(hoursCoral.opacity(Double(index) * 0.24 + 0.04))
+                        .frame(width: 10, height: 10)
+                }
+                Text("More").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func hourlyHeatmap(values: [Int], maximum: Int, selection: Int) -> some View {
+        let rowOrder: [(day: Int, label: String)] = days == 1
+            ? [statistics.dates[29]].map { date in
+                let weekday = (statistics.calendar.component(.weekday, from: date) + 5) % 7
+                let dayNum = statistics.calendar.component(.day, from: date)
+                return (weekday, "\(statistics.weekdays[weekday]) \(dayNum)")
+            }
+            : days == 7
+                ? Array(statistics.dates.suffix(7)).map { date in
                     let weekday = (statistics.calendar.component(.weekday, from: date) + 5) % 7
                     let dayNum = statistics.calendar.component(.day, from: date)
                     return (weekday, "\(statistics.weekdays[weekday]) \(dayNum)")
                 }
-                : days == 7
-                    ? Array(statistics.dates.suffix(7)).map { date in
-                        let weekday = (statistics.calendar.component(.weekday, from: date) + 5) % 7
-                        let dayNum = statistics.calendar.component(.day, from: date)
-                        return (weekday, "\(statistics.weekdays[weekday]) \(dayNum)")
-                    }
-                    : (0..<7).map { ($0, statistics.weekdays[$0]) }
+                : (0..<7).map { ($0, statistics.weekdays[$0]) }
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 4) {
                 Text("").frame(width: days == 30 ? 30 : 48)
                 ForEach(0..<6) { i in
@@ -351,34 +420,49 @@ extension ActivityDashboard {
                     Text(row.label).font(.caption).foregroundStyle(.secondary).frame(width: days == 30 ? 30 : 48, alignment: .leading)
                     ForEach(0..<12) { hour in
                         let index = day * 12 + hour
-                        Button {
-                            selectedHour = index
-                        } label: {
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(values[index] == 0 ? Color.secondary.opacity(0.09) : coral.opacity(0.18 + 0.82 * Double(values[index]) / Double(max(1, maximum))))
-                                .frame(height: 22)
-                                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(selection == index && values[index] > 0 ? Color.primary : .clear, lineWidth: 1.5))
-                                .contentShape(Rectangle())
-                        }.buttonStyle(.plain)
-                            .disabled(values[index] == 0)
-                            .help("\(statistics.hourLabel(index)) · \(values[index]) interactions")
-                            .accessibilityLabel("\(statistics.hourLabel(index)), \(values[index]) interactions")
+                        hourCell(index: index, count: values[index], maximum: maximum,
+                                 selected: selection == index)
                     }
                 }
-            }
-            HStack {
-                Text(maximum > 0 ? "\(statistics.hourLabel(selection)) · \(values[selection]) interactions"
-                     : "No interactions in this period")
-                    .font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Text("Less").font(.caption2).foregroundStyle(.secondary)
-                ForEach(0..<5) { index in
-                    RoundedRectangle(cornerRadius: 2).fill(coral.opacity(Double(index) * 0.24 + 0.04))
-                        .frame(width: 10, height: 10)
-                }
-                Text("More").font(.caption2).foregroundStyle(.secondary)
             }
         }
     }
 
+    private func hourCell(index: Int, count: Int, maximum: Int, selected: Bool) -> some View {
+        let fill = count == 0
+            ? Color.secondary.opacity(0.09)
+            : hoursCoral.opacity(0.18 + 0.82 * Double(count) / Double(max(1, maximum)))
+        let shape = RoundedRectangle(cornerRadius: 4)
+        let label = "\(statistics.hourLabel(index)) · \(count) interactions"
+        return Button {
+            selectedHour = index
+        } label: {
+            shape.fill(fill)
+                .frame(height: 22)
+                .overlay {
+                    if selected && count > 0 {
+                        shape.strokeBorder(Color(red: 1, green: 0.48, blue: 0.35), lineWidth: 1.5)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(count == 0)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+
+}
+
+private struct PeakLinkStyle: ButtonStyle {
+    let coral: Color
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(coral.opacity(hovered && isEnabled ? 1 : 0.8))
+            .onHover { hovered = $0 }
+    }
 }

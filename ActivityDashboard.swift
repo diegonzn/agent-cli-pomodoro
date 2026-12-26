@@ -401,73 +401,217 @@ struct ActivityDashboard: View {
             (groups[$0]?.count ?? 0) > (groups[$1]?.count ?? 0)
         }
         let agents = Dictionary(grouping: interactions, by: \.agent)
-        return panel {
-            HStack {
-                Text("Projects").font(.title2.weight(.semibold))
-                Spacer()
-                if project != "all" {
-                    Button {
-                        project = "all"
-                    } label: {
-                        Label("All projects", systemImage: "chevron.left")
-                    }.buttonStyle(.link)
+        let gitProjects = Set(report.gitProjects ?? [])
+        let maxAgentCount = max(1, agentNames.map { agents[$0]?.count ?? 0 }.max() ?? 1)
+        let sortedAgents = Array(agentNames.enumerated()).sorted {
+            (agents[$0.element]?.count ?? 0) > (agents[$1.element]?.count ?? 0)
+        }
+        return VStack(spacing: 14) {
+            panel {
+                HStack {
+                    Text("Projects").font(.title2.weight(.semibold))
+                    Spacer()
+                    if project != "all" {
+                        Button {
+                            project = "all"
+                        } label: {
+                            Label("All projects", systemImage: "chevron.left")
+                        }.buttonStyle(.link)
+                    }
                 }
-            }
-            Text("Interactions by project").font(.subheadline).foregroundStyle(.secondary)
-            if ranked.isEmpty {
-                Text("No interactions in this period.").font(.subheadline).foregroundStyle(.secondary)
-            }
-            ForEach(Array(ranked.prefix(showAllProjects ? ranked.count : 6)), id: \.self) { path in
-                let count = groups[path]?.count ?? 0
-                Button {
-                    project = project == path ? "all" : path
-                } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text(statistics.projectLabel(path)).font(.subheadline.weight(.medium)).lineLimit(1)
-                            Spacer()
-                            Text("\(count)").foregroundStyle(.secondary).monospacedDigit()
-                        }
-                        GeometryReader { geometry in
-                            RoundedRectangle(cornerRadius: 3).fill(Color.secondary.opacity(0.1))
-                                .overlay(alignment: .leading) {
-                                    RoundedRectangle(cornerRadius: 3).fill(coral)
-                                        .frame(width: geometry.size.width * CGFloat(count) / CGFloat(max(1, interactions.count)))
+                Text("Interactions by project" + (ranked.isEmpty ? "" : " · \(ranked.count) \(ranked.count == 1 ? "project" : "projects") total"))
+                    .font(.subheadline).foregroundStyle(.secondary)
+                if ranked.isEmpty {
+                    Text("No interactions in this period.").font(.subheadline).foregroundStyle(.secondary)
+                }
+                ForEach(Array(ranked.prefix(showAllProjects ? ranked.count : 6)), id: \.self) { path in
+                    let count = groups[path]?.count ?? 0
+                    Button {
+                        project = project == path ? "all" : path
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 7) {
+                                Group {
+                                    if gitProjects.contains(path) {
+                                        GitBranchIcon()
+                                            .stroke(Color.secondary, style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round))
+                                    } else {
+                                        Image(systemName: "folder")
+                                            .font(.system(size: 11.5, weight: .light))
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
-                        }.frame(height: 5)
-                    }.padding(.vertical, 3)
-                }.buttonStyle(.plain).help(path)
-            }
-            if ranked.count > 6 {
-                Button(showAllProjects ? "Show fewer projects" : "Show all \(ranked.count) projects") {
-                    showAllProjects.toggle()
-                }.buttonStyle(.link)
-            }
-            Divider()
-            HStack {
-                Text("Agents").font(.title2.weight(.semibold))
-                Spacer()
-                if agent != "all" {
-                    Button {
-                        agent = "all"
-                    } label: {
-                        Label("All agents", systemImage: "chevron.left")
-                    }.buttonStyle(.link)
+                                .frame(width: 13, height: 13)
+                                Text(statistics.projectLabel(path)).font(.subheadline.weight(.medium)).lineLimit(1)
+                                Spacer()
+                                Text("\(count)").foregroundStyle(.secondary).monospacedDigit()
+                            }
+                            GeometryReader { geometry in
+                                RoundedRectangle(cornerRadius: 3).fill(Color.secondary.opacity(0.1))
+                                    .overlay(alignment: .leading) {
+                                        RoundedRectangle(cornerRadius: 3).fill(coral)
+                                            .frame(width: geometry.size.width * CGFloat(count) / CGFloat(max(1, interactions.count)))
+                                    }
+                            }.frame(height: 5)
+                        }.padding(.vertical, 3)
+                    }.buttonStyle(.plain).help(path)
+                }
+                if ranked.count > 6 {
+                    Button(showAllProjects ? "Show fewer projects" : "Show all \(ranked.count) projects →") {
+                        showAllProjects.toggle()
+                    }.font(.subheadline.weight(.medium)).foregroundStyle(coral).buttonStyle(.plain)
                 }
             }
-            Text("Interactions by agent").font(.subheadline).foregroundStyle(.secondary)
-            ForEach(Array(agentNames.enumerated()), id: \.offset) { index, name in
-                Button {
-                    agent = agent == name ? "all" : name
-                } label: {
-                    HStack {
-                        Circle().fill(agentColors[index]).frame(width: 10, height: 10)
-                        Text(name).font(.subheadline)
-                        Spacer()
-                        Text("\(agents[name]?.count ?? 0)").monospacedDigit().foregroundStyle(.secondary)
-                    }.padding(.vertical, 4)
-                }.buttonStyle(.plain)
+            panel(spacing: 12) {
+                HStack {
+                    Text("Agents").font(.title2.weight(.semibold))
+                    Spacer()
+                    if agent != "all" {
+                        Button {
+                            agent = "all"
+                        } label: {
+                            Label("All agents", systemImage: "chevron.left")
+                        }.buttonStyle(.link)
+                    }
+                }
+                Text("Interactions by agent").font(.subheadline).foregroundStyle(.secondary)
+                VStack(spacing: 8) {
+                    ForEach(sortedAgents, id: \.offset) { index, name in
+                        let count = agents[name]?.count ?? 0
+                        let fraction = CGFloat(count) / CGFloat(maxAgentCount)
+                        Button {
+                            agent = agent == name ? "all" : name
+                        } label: {
+                            HStack(spacing: 10) {
+                                Circle().fill(agentColors[index]).frame(width: 8, height: 8)
+                                filterIcon("Agent", value: name)
+                                Text(name).font(.subheadline.weight(.medium)).lineLimit(1)
+                                Spacer(minLength: 8)
+                                GeometryReader { geometry in
+                                    Capsule().fill(Color.secondary.opacity(0.16))
+                                        .overlay(alignment: .leading) {
+                                            if count > 0 {
+                                                Capsule().fill(agentColors[index])
+                                                    .frame(width: max(4, geometry.size.width * fraction))
+                                            }
+                                        }
+                                }.frame(width: 96, height: 6)
+                                Text("\(count)").font(.subheadline.weight(.medium)).monospacedDigit()
+                                    .foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 9)
+                            .background(agent == name ? agentColors[index].opacity(0.14) : Color.primary.opacity(0.04),
+                                        in: RoundedRectangle(cornerRadius: 8))
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+            languagesCard
+        }
+    }
+
+    private var languagesCard: some View {
+        let allEvents = report.languages ?? []
+        let startKey = dateString(statistics.dates[30 - days])
+        let endKey = dateString(statistics.dates[29])
+        let matchesProject: (ActivityReport.LanguageEvent) -> Bool = { project == "all" || $0.project == project }
+        let currentEvents = allEvents.filter { matchesProject($0) && $0.day >= startKey && $0.day <= endKey }
+        let priorLanguages = Set(allEvents.filter { matchesProject($0) && $0.day < startKey }.map(\.language))
+        let grouped = Dictionary(grouping: currentEvents, by: \.language)
+            .mapValues { $0.reduce(0) { $0 + $1.count } }
+        let ranked = grouped.sorted { $0.value > $1.value || ($0.value == $1.value && $0.key < $1.key) }
+        let total = max(1, ranked.reduce(0) { $0 + $1.value })
+        let palette: [Color] = [coral, green, Color(red: 0.85, green: 0.71, blue: 0.29),
+                                Color(red: 0.43, green: 0.47, blue: 0.66), Color(red: 0.77, green: 0.54, blue: 0.27)]
+        return Group {
+            if !ranked.isEmpty {
+                panel(spacing: 12) {
+                    Text("Languages").font(.title2.weight(.semibold))
+                    Text("Files changed by language").font(.subheadline).foregroundStyle(.secondary)
+                    languageStack(ranked: Array(ranked.prefix(5)), total: total, palette: palette)
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                        ForEach(Array(ranked.prefix(6).enumerated()), id: \.offset) { index, item in
+                            languageChip(
+                                name: item.key,
+                                count: item.value,
+                                total: total,
+                                color: palette[index % palette.count],
+                                isNew: days < 30 && !priorLanguages.contains(item.key)
+                            )
+                        }
+                    }
+                }
             }
         }
+    }
+
+    private func languageStack(ranked: [(key: String, value: Int)], total: Int, palette: [Color]) -> some View {
+        GeometryReader { geometry in
+            let spacing: CGFloat = 1.5
+            let totalSpacing = CGFloat(max(0, ranked.count - 1)) * spacing
+            let available = max(0, geometry.size.width - totalSpacing)
+            HStack(spacing: spacing) {
+                ForEach(Array(ranked.enumerated()), id: \.offset) { index, item in
+                    let barWidth = max(3, available * CGFloat(item.value) / CGFloat(total))
+                    Rectangle()
+                        .fill(palette[index % palette.count])
+                        .frame(width: barWidth)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .clipShape(Capsule())
+        }
+        .frame(height: 10)
+        .padding(.vertical, 2)
+    }
+
+    private func languageChip(name: String, count: Int, total: Int, color: Color, isNew: Bool) -> some View {
+        let pct = Int((Double(count) / Double(total) * 100).rounded())
+        return HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 8, height: 8)
+            Text(name).font(.caption.weight(.medium)).lineLimit(1)
+            if isNew {
+                Text("NEW")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(green)
+                    .padding(.horizontal, 4).padding(.vertical, 1)
+                    .background(green.opacity(0.16), in: Capsule())
+            }
+            Spacer(minLength: 2)
+            Text("\(pct)%").font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func dateString(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+}
+
+private struct GitBranchIcon: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width
+        let h = rect.height
+        let r = min(w, h) * 0.14
+        var p = Path()
+        // Top-left node
+        p.addEllipse(in: CGRect(x: w * 0.22 - r, y: h * 0.20 - r, width: r * 2, height: r * 2))
+        // Bottom-left node
+        p.addEllipse(in: CGRect(x: w * 0.22 - r, y: h * 0.80 - r, width: r * 2, height: r * 2))
+        // Top-right node
+        p.addEllipse(in: CGRect(x: w * 0.78 - r, y: h * 0.26 - r, width: r * 2, height: r * 2))
+        // Vertical trunk
+        p.move(to: CGPoint(x: w * 0.22, y: h * 0.20 + r))
+        p.addLine(to: CGPoint(x: w * 0.22, y: h * 0.80 - r))
+        // Curved branch
+        p.move(to: CGPoint(x: w * 0.78, y: h * 0.26 + r))
+        p.addCurve(to: CGPoint(x: w * 0.22, y: h * 0.70),
+                   control1: CGPoint(x: w * 0.78, y: h * 0.56),
+                   control2: CGPoint(x: w * 0.22, y: h * 0.48))
+        return p
     }
 }
