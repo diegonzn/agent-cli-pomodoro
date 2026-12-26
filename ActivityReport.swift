@@ -40,16 +40,25 @@ struct ActivityReport: Decodable {
             case breakTotalMinutes = "break_total_minutes"
         }
     }
+    struct LanguageEvent: Decodable {
+        let day: String
+        let language: String
+        let project: String
+        let count: Int
+    }
     let today: String
     let prompts: [Prompt]
     let intervals: [Interval]
     let focus: [String: Focus]
     let breakInterruptions: Int?
+    let languages: [LanguageEvent]?
+    let gitProjects: [String]?
     let warnings: [String]
 
     enum CodingKeys: String, CodingKey {
-        case today, prompts, intervals, focus, warnings
+        case today, prompts, intervals, focus, warnings, languages
         case breakInterruptions = "break_interruptions"
+        case gitProjects = "git_projects"
     }
 }
 

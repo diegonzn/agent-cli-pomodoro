@@ -22,7 +22,10 @@ struct ActivityStatisticsTests {
                 .init(start: midnight + 30, end: midnight + 90, agent: "Codex", project: "/one", session: "a"),
                 .init(start: midnight + 60, end: midnight + 120, agent: "Codex", project: "/two", session: "b")
             ],
-            focus: [date: .init(count: 8, minutes: 350)],
+            focus: [date: .init(count: 8, minutes: 350, breakMinutes: nil, breakCount: nil, breakTotalMinutes: nil)],
+            breakInterruptions: nil,
+            languages: nil,
+            gitProjects: nil,
             warnings: []
         )
         let today = ActivityStatistics(report: report, days: 1, project: "all", agent: "all")

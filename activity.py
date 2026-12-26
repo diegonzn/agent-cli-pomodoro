@@ -3,7 +3,7 @@
 """Build a local activity dashboard from CLI history and completed Codex turns."""
 
 from datetime import datetime, timedelta
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import closing
 import json
 import base64
@@ -11,7 +11,115 @@ import math
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
 import tempfile
+
+LANGUAGE_MAP = {
+    ".swift": "Swift",
+    ".py": "Python",
+    ".ts": "TypeScript",
+    ".tsx": "TypeScript",
+    ".js": "JavaScript",
+    ".jsx": "JavaScript",
+    ".mjs": "JavaScript",
+    ".cjs": "JavaScript",
+    ".html": "HTML",
+    ".htm": "HTML",
+    ".css": "CSS",
+    ".scss": "CSS",
+    ".sh": "Shell",
+    ".zsh": "Shell",
+    ".bash": "Shell",
+    ".go": "Go",
+    ".rs": "Rust",
+    ".java": "Java",
+    ".kt": "Kotlin",
+    ".c": "C",
+    ".h": "C",
+    ".cpp": "C++",
+    ".cc": "C++",
+    ".hpp": "C++",
+    ".cs": "C#",
+    ".rb": "Ruby",
+    ".php": "PHP",
+    ".sql": "SQL",
+    ".vue": "Vue",
+    ".svelte": "Svelte",
+    ".dart": "Dart",
+    ".r": "R",
+}
+
+
+def git_output(directory, *args, timeout=2):
+    try:
+        result = subprocess.run(["git", "-C", str(directory), *args],
+                                capture_output=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return b""
+    return result.stdout if result.returncode == 0 else b""
+
+
+def git_history_paths(root, cutoff):
+    output = git_output(root, "log", f"--since=@{int(cutoff)}", "--format=%x00%ct",
+                        "--no-show-signature", "--name-only", "-z", timeout=3)
+    fields = iter(output.split(b"\0"))
+    day = None
+    first_path = False
+    for field in fields:
+        if not field:
+            stamp = next(fields, b"")
+            day = datetime.fromtimestamp(int(stamp)).date().isoformat() if stamp.isdigit() else None
+            first_path = True
+        elif day is not None:
+            if first_path:
+                # Git adds a newline before the first name after each commit header.
+                field = field.removeprefix(b"\n")
+                first_path = False
+            if field:
+                yield day, field
+
+
+def project_language_events(projects, cutoff, today_key):
+    """Count Git file changes under the most specific recorded project folder."""
+    counts = Counter()
+    projects_by_root = defaultdict(dict)
+    git_projects = set()
+    for project in sorted({p for p in projects if p}):
+        path = Path(project)
+        if not path.is_dir():
+            continue
+        root = git_output(path, "rev-parse", "--show-toplevel").removesuffix(b"\n")
+        if root:
+            projects_by_root[Path(os.fsdecode(root))].setdefault(path.resolve(), project)
+            git_projects.add(project)
+
+    for root, project_paths in projects_by_root.items():
+        def count(day, filename):
+            changed = root / os.fsdecode(filename)
+            language = LANGUAGE_MAP.get(changed.suffix.lower())
+            if not language:
+                return
+            for parent in changed.parents:
+                if parent in project_paths:
+                    counts[(day, language, project_paths[parent])] += 1
+                    break
+
+        for day, filename in git_history_paths(root, cutoff):
+            count(day, filename)
+
+        working_paths = set()
+        for args in (
+            ("diff", "--name-only", "-z"),
+            ("diff", "--cached", "--name-only", "-z"),
+            ("ls-files", "--others", "--exclude-standard", "-z"),
+        ):
+            working_paths.update(git_output(root, *args).split(b"\0"))
+        for filename in working_paths - {b""}:
+            count(today_key, filename)
+
+    return ([{"day": day, "language": lang, "project": project, "count": count}
+             for (day, lang, project), count in sorted(counts.items())],
+            sorted(git_projects))
 
 
 def atomic_write(path, content):
@@ -219,9 +327,14 @@ def collect(home, directory, history, now=None):
         entry["break_minutes"] = worked_minutes
         if day == today_key:
             break_interruptions = interrupted_count
+    unique_projects = {event["project"] for event in prompts.values()}
+    unique_projects.update(event["project"] for event in intervals)
+    languages, git_projects = project_language_events(unique_projects, cutoff, today_key)
     return {"today": today_key, "prompts": list(prompts.values()),
             "intervals": intervals, "focus": focus,
             "break_interruptions": break_interruptions,
+            "languages": languages,
+            "git_projects": git_projects,
             "warnings": sorted(set(warnings))}
 
 
