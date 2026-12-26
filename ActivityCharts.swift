@@ -91,6 +91,14 @@ extension ActivityDashboard {
                             dailyBar(row: row, maximum: maximum, barAreaHeight: barAreaHeight, unripeTomato: unripeTomato)
                         }
                     }
+                    .background(alignment: .bottom) {
+                        if days == 7 {
+                            Rectangle()
+                                .fill(Color.secondary.opacity(0.25))
+                                .frame(height: 1)
+                                .padding(.bottom, 20)
+                        }
+                    }
                     if days == 30 {
                         monthAxis(rows: rows)
                     }
@@ -127,26 +135,30 @@ extension ActivityDashboard {
             selectedDay = row.id
         } label: {
             VStack(spacing: 8) {
-                VStack(spacing: 0) {
-                    if breakHeight > 0 {
-                        Rectangle().fill(unripeTomato).frame(height: breakHeight)
+                ZStack(alignment: .bottom) {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: 6)
+                            .strokeBorder(Color.secondary.opacity(0.55),
+                                          style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                            .frame(height: barAreaHeight)
                     }
-                    if focusValue > 0 {
-                        Rectangle().fill(coral.opacity(isSelected ? 1.0 : 0.85))
-                    }
-                }
-                .frame(height: barHeight)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-                .overlay {
-                    if isSelected && barHeight > 0 {
-                        RoundedRectangle(cornerRadius: 4)
-                            .strokeBorder(Color.secondary.opacity(0.32), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                    if totalValue > 0 {
+                        VStack(spacing: 0) {
+                            if breakHeight > 0 {
+                                Rectangle().fill(unripeTomato).frame(height: breakHeight)
+                            }
+                            if focusValue > 0 {
+                                Rectangle().fill(coral.opacity(isSelected ? 1.0 : 0.85))
+                            }
+                        }
+                        .frame(height: barHeight)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                     }
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: barAreaHeight, alignment: .bottom)
                 if days == 7 {
-                    dayAxisLabel(row)
+                    dayAxisLabel(row).frame(height: 12)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -238,6 +250,10 @@ extension ActivityDashboard {
                         .accessibilityLabel("\(statistics.hourLabel(index)), \(values[index]) interactions")
                 }
             }
+            Text(statistics.shortDate(statistics.dates[29]))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
         }
     }
 
