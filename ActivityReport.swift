@@ -28,12 +28,29 @@ struct ActivityReport: Decodable {
     struct Focus: Decodable {
         let count: Int
         let minutes: Int
+        let breakMinutes: Int?
+        let breakCount: Int?
+        let breakTotalMinutes: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case count
+            case minutes
+            case breakMinutes = "break_minutes"
+            case breakCount = "break_count"
+            case breakTotalMinutes = "break_total_minutes"
+        }
     }
     let today: String
     let prompts: [Prompt]
     let intervals: [Interval]
     let focus: [String: Focus]
+    let breakInterruptions: Int?
     let warnings: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case today, prompts, intervals, focus, warnings
+        case breakInterruptions = "break_interruptions"
+    }
 }
 
 
@@ -49,6 +66,9 @@ struct ActivityStatistics {
         let id: Int
         let date: Date
         let focus: Int
+        let breakMinutes: Int
+        let breakCount: Int
+        let breakTotalMinutes: Int
         let count: Int
         let prompts: Int
     }
@@ -104,6 +124,9 @@ struct ActivityStatistics {
             let key = dateKey(date)
             let focus = report.focus[key]
             return Day(id: index, date: date, focus: focus?.minutes ?? 0,
+                       breakMinutes: focus?.breakMinutes ?? 0,
+                       breakCount: focus?.breakCount ?? 0,
+                       breakTotalMinutes: focus?.breakTotalMinutes ?? 0,
                        count: focus?.count ?? 0, prompts: grouped[calendar.startOfDay(for: date)]?.count ?? 0)
         }
     }
