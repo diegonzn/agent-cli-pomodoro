@@ -92,12 +92,10 @@ extension ActivityDashboard {
                         }
                     }
                     .background(alignment: .bottom) {
-                        if days == 7 {
-                            Rectangle()
-                                .fill(Color.secondary.opacity(0.25))
-                                .frame(height: 1)
-                                .padding(.bottom, 20)
-                        }
+                        Rectangle()
+                            .fill(Color.secondary.opacity(0.25))
+                            .frame(height: 1)
+                            .padding(.bottom, days == 7 ? 20 : 0)
                     }
                     if days == 30 {
                         monthAxis(rows: rows)
@@ -222,6 +220,7 @@ extension ActivityDashboard {
         let peak = range.max(by: { values[$0] < values[$1] }) ?? first
         let selection = selectedHour.flatMap { range.contains($0) && values[$0] > 0 ? $0 : nil } ?? peak
         let maximum = max(1, values[peak])
+        let barAreaHeight: CGFloat = wide ? 135 : 92
         return VStack(alignment: .leading, spacing: 10) {
             Text("Today's interactions").font(.headline)
             chartSelection(title: values[selection] > 0 ? statistics.hourLabel(selection) : "No interactions yet",
@@ -233,17 +232,19 @@ extension ActivityDashboard {
                         selectedHour = index
                     } label: {
                         VStack(spacing: 6) {
-                            Spacer(minLength: 0)
                             RoundedRectangle(cornerRadius: 4)
                                 .fill(values[index] == 0 ? Color.secondary.opacity(0.18)
                                       : selection == index ? coral : coral.opacity(0.37))
-                                .frame(height: max(2, CGFloat(values[index]) / CGFloat(maximum) * (wide ? 135 : 92)))
+                                .frame(height: max(2, CGFloat(values[index]) / CGFloat(maximum) * barAreaHeight))
+                                .frame(height: barAreaHeight, alignment: .bottom)
                             Text(String(format: "%02d", (index % 12) * 2))
                                 .font(.caption2.weight(selection == index && values[index] > 0 ? .semibold : .regular))
                                 .foregroundStyle(selection == index && values[index] > 0 ? coral : Color.secondary)
-                                .opacity(index % 2 == 0 ? 1 : 0)
+                                .opacity(index % 2 == 0 || index == range.last ? 1 : 0)
+                                .frame(height: 12)
                                 .accessibilityHidden(true)
-                        }.frame(maxWidth: .infinity).frame(height: wide ? 155 : 112)
+                        }
+                            .frame(maxWidth: .infinity)
                             .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                         .disabled(values[index] == 0)
