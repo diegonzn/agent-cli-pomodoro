@@ -2,7 +2,7 @@
 
 Agent CLI Pomodoro helps you build more productive work habits while coding with AI agents. Set aside time for focused work, track your focus sessions and CLI activity across projects, and take regular breaks so you can come back ready to focus again. The timer and activity dashboard live in your macOS menu bar.
 
-[Download for macOS](https://github.com/diegonzn/agent-cli-pomodoro/releases/download/v1.0.0/Agent-CLI-Pomodoro-1.0.0-universal.dmg) · [Installation](#installation) · [Explore the dashboard](#activity-dashboard) · [Terminal integrations](#terminal-integrations)
+[Download for macOS](https://github.com/diegonzn/agent-cli-pomodoro/releases/download/v1.1.0/Agent-CLI-Pomodoro-1.0.0-universal.dmg) · [Installation](#installation) · [Explore the dashboard](#activity-dashboard) · [Terminal integrations](#terminal-integrations)
 
 <img src="demo/activity-panel.png" alt="Compact macOS panel showing a running focus timer and seven days of activity" width="340"> <img src="demo/break-panel.png" alt="Break view showing a sleepy coffee cup and the remaining break time" width="340">
 
@@ -19,9 +19,9 @@ Agent CLI Pomodoro helps you build more productive work habits while coding with
 
 ## Installation
 
-[Download v1.0.0 for macOS (.dmg)](https://github.com/diegonzn/agent-cli-pomodoro/releases/download/v1.0.0/Agent-CLI-Pomodoro-1.0.0-universal.dmg) · [Standalone installer (.pkg)](https://github.com/diegonzn/agent-cli-pomodoro/releases/download/v1.0.0/Agent-CLI-Pomodoro-1.0.0-universal.pkg) · [Release notes](https://github.com/diegonzn/agent-cli-pomodoro/releases/tag/v1.0.0)
+[Download v1.1.0 for macOS (.dmg)](https://github.com/diegonzn/agent-cli-pomodoro/releases/download/v1.1.0/Agent-CLI-Pomodoro-1.0.0-universal.dmg) · [Standalone installer (.pkg)](https://github.com/diegonzn/agent-cli-pomodoro/releases/download/v1.1.0/Agent-CLI-Pomodoro-1.0.0-universal.pkg) · [Release notes](https://github.com/diegonzn/agent-cli-pomodoro/releases/tag/v1.1.0)
 
-Supports Intel and Apple Silicon. Requires macOS Ventura or later and Python 3.11 or later. The v1.0.0 installers are not Developer ID signed or notarized.
+Supports Intel and Apple Silicon. Requires macOS Ventura or later and Python 3.11 or later. The v1.1.0 installers are not Developer ID signed or notarized.
 
 1. Open the `.dmg` and drag **Agent CLI Pomodoro** into **Applications**.
 2. Open the app, click **Install Pomodoro**, and follow the macOS installer.
