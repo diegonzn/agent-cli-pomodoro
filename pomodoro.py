@@ -79,6 +79,7 @@ def advance(state, now):
         short_break = MODES[focus_minutes][1]
         duration = LONG_BREAK if state["completed"] == SET_SIZE else short_break
         state["phase"] = "break"
+        state["break_started"] = focus_deadline
         state["deadline"] += duration
         messages.append(f"Time for a break ({duration // 60} min).")
 
@@ -128,6 +129,22 @@ def record_history(events):
         entry["count"] = int(entry.get("count", 0)) + 1
         entry["minutes"] = int(entry.get("minutes", 0)) + int(minutes)
         history[day] = entry
+    write_json(HISTORY, history)
+
+
+def record_break(day, start, end):
+    if end <= start:
+        return
+    history = load_history()
+    entry = history.get(day)
+    if not isinstance(entry, dict):
+        entry = {"count": 0, "minutes": 0}
+    breaks = entry.get("breaks")
+    if not isinstance(breaks, list):
+        breaks = []
+    breaks.append([round(start, 3), round(end, 3)])
+    entry["breaks"] = breaks
+    history[day] = entry
     write_json(HISTORY, history)
 
 
@@ -507,6 +524,10 @@ def main():
         now = time.time()
         messages, completed_events = advance(state, now)
         if command == "start" and state["phase"] == "ready":
+            break_start = state.get("break_started")
+            if isinstance(break_start, (int, float)) and break_start < now:
+                record_break(local_day(break_start), break_start, now)
+                state.pop("break_started", None)
             mode = state["mode"]
             state.update(phase="focus", deadline=now + MODES[mode][0], paused=None,
                          cycle_mode=mode, day=local_day(now))

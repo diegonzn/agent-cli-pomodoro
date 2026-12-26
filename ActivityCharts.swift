@@ -7,8 +7,15 @@ extension ActivityDashboard {
         let rows = Array(statistics.daily.suffix(days))
         let total = rows.reduce(0) { $0 + $1.focus }
         let count = rows.reduce(0) { $0 + $1.count }
-        let maximum = max(1, rows.map { metric == "Focus" ? $0.focus : $0.prompts }.max() ?? 0)
+        let totalBreakMinutes = rows.reduce(0) { $0 + $1.breakMinutes }
+        let totalBreakCount = rows.reduce(0) { $0 + $1.breakCount }
+        let totalBreakDuration = rows.reduce(0) { $0 + $1.breakTotalMinutes }
+        let hasBreakWork = metric == "Focus" && rows.contains { $0.breakMinutes > 0 }
+        let unripeTomato = Color(red: 0.85, green: 0.71, blue: 0.29)
+        let maximum = max(1, rows.map { metric == "Focus" ? ($0.focus + $0.breakMinutes) : $0.prompts }.max() ?? 0)
         let selected = statistics.daily[selectedDay]
+        let avgBreakPart = totalBreakCount > 0 ? " · \(Int((Double(totalBreakDuration) / Double(totalBreakCount)).rounded()))m avg break" : ""
+        let breakWorkPart = totalBreakMinutes > 0 ? " · \(statistics.duration(Double(totalBreakMinutes * 60))) worked during breaks" : ""
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Focus time · all projects").font(.subheadline.weight(.medium))
@@ -24,7 +31,7 @@ extension ActivityDashboard {
             }
             Text(statistics.duration(Double(total * 60))).font(.system(size: wide ? 43 : 38, weight: .bold, design: .rounded))
                 .monospacedDigit()
-            Text("\(count) completed pomodoros").foregroundStyle(.secondary).font(.subheadline)
+            Text("\(count) completed pomodoros\(avgBreakPart)\(breakWorkPart)").foregroundStyle(.secondary).font(.subheadline)
             if days == 1 {
                 if let mix = focusModeCounts(count: count, minutes: total) {
                     HStack(spacing: 8) {
@@ -47,20 +54,32 @@ extension ActivityDashboard {
                     title: statistics.shortDate(selected.date),
                     value: metric == "Focus" ? statistics.duration(Double(selected.focus * 60)) : "\(selected.prompts)",
                     unit: metric == "Focus" ? "focus" : "interactions",
-                    detail: metric == "Focus" ? "\(selected.prompts) interactions" : statistics.duration(Double(selected.focus * 60)) + " focus"
+                    detail: metric == "Focus"
+                        ? "\(selected.prompts) interactions" + (selected.breakMinutes > 0 ? " · \(selected.breakMinutes)m break work" : "")
+                        : statistics.duration(Double(selected.focus * 60)) + " focus"
                 )
                 VStack(spacing: 4) {
                     HStack(alignment: .bottom, spacing: days == 30 ? 2 : 3) {
                         ForEach(rows) { row in
-                            let value = metric == "Focus" ? row.focus : row.prompts
+                            let focusValue = metric == "Focus" ? row.focus : row.prompts
+                            let breakValue = metric == "Focus" ? row.breakMinutes : 0
+                            let totalValue = focusValue + breakValue
+                            let barHeight = max(2, CGFloat(totalValue) / CGFloat(maximum) * (wide ? 135 : 92))
+                            let breakHeight = totalValue > 0 && breakValue > 0 ? max(2, barHeight * CGFloat(breakValue) / CGFloat(totalValue)) : 0
                             Button {
                                 selectedDay = row.id
                             } label: {
                                 VStack(spacing: 6) {
                                     Spacer(minLength: 0)
-                                    RoundedRectangle(cornerRadius: 4)
-                                        .fill(selectedDay == row.id ? coral : coral.opacity(0.37))
-                                        .frame(height: max(2, CGFloat(value) / CGFloat(maximum) * (wide ? 135 : 92)))
+                                    VStack(spacing: 0) {
+                                        if breakHeight > 0 {
+                                            Rectangle().fill(unripeTomato).frame(height: breakHeight)
+                                        }
+                                        Rectangle()
+                                            .fill(selectedDay == row.id ? coral : coral.opacity(0.37))
+                                    }
+                                    .frame(height: barHeight)
+                                    .clipShape(RoundedRectangle(cornerRadius: 4))
                                     if days == 7 {
                                         Text("\(statistics.calendar.component(.day, from: row.date))")
                                             .font(.caption2.weight(selectedDay == row.id ? .semibold : .regular))
@@ -74,11 +93,25 @@ extension ActivityDashboard {
                                             in: RoundedRectangle(cornerRadius: 6))
                                 .contentShape(Rectangle())
                             }.buttonStyle(.plain)
-                                .accessibilityLabel("\(statistics.shortDate(row.date)), \(value) \(metric == "Focus" ? "focus minutes" : "interactions")")
+                                .help(metric == "Focus"
+                                      ? "\(statistics.shortDate(row.date)) · \(statistics.duration(Double(row.focus * 60))) focus" + (row.breakMinutes > 0 ? " · \(row.breakMinutes)m worked during break" : "")
+                                      : "\(statistics.shortDate(row.date)) · \(row.prompts) interactions")
+                                .accessibilityLabel("\(statistics.shortDate(row.date)), \(focusValue) \(metric == "Focus" ? "focus minutes" : "interactions")")
                         }
                     }
                     if days == 30 {
                         monthAxis(rows: rows)
+                    }
+                    if hasBreakWork {
+                        HStack(spacing: 14) {
+                            Label { Text("Focus").font(.caption2).foregroundStyle(.secondary) } icon: {
+                                RoundedRectangle(cornerRadius: 2).fill(coral.opacity(0.5)).frame(width: 9, height: 9)
+                            }
+                            Label { Text("Worked during break").font(.caption2).foregroundStyle(.secondary) } icon: {
+                                RoundedRectangle(cornerRadius: 2).fill(unripeTomato).frame(width: 9, height: 9)
+                            }
+                            Spacer()
+                        }.padding(.top, 4)
                     }
                 }
             }
@@ -292,16 +325,30 @@ extension ActivityDashboard {
             hourInsight(title: maximum > 0
                         ? statistics.hourLabel(selection) : "No interactions yet",
                         count: values[selection], selected: true)
+            let rowOrder: [(day: Int, label: String)] = days == 1
+                ? [statistics.dates[29]].map { date in
+                    let weekday = (statistics.calendar.component(.weekday, from: date) + 5) % 7
+                    let dayNum = statistics.calendar.component(.day, from: date)
+                    return (weekday, "\(statistics.weekdays[weekday]) \(dayNum)")
+                }
+                : days == 7
+                    ? Array(statistics.dates.suffix(7)).map { date in
+                        let weekday = (statistics.calendar.component(.weekday, from: date) + 5) % 7
+                        let dayNum = statistics.calendar.component(.day, from: date)
+                        return (weekday, "\(statistics.weekdays[weekday]) \(dayNum)")
+                    }
+                    : (0..<7).map { ($0, statistics.weekdays[$0]) }
             HStack(spacing: 4) {
-                Text("").frame(width: 30)
+                Text("").frame(width: days == 30 ? 30 : 48)
                 ForEach(0..<6) { i in
                     Text(String(format: "%02d:00", i * 4)).font(.caption2)
                         .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            ForEach(0..<7) { day in
+            ForEach(rowOrder, id: \.day) { row in
+                let day = row.day
                 HStack(spacing: 4) {
-                    Text(statistics.weekdays[day]).font(.caption).foregroundStyle(.secondary).frame(width: 30, alignment: .leading)
+                    Text(row.label).font(.caption).foregroundStyle(.secondary).frame(width: days == 30 ? 30 : 48, alignment: .leading)
                     ForEach(0..<12) { hour in
                         let index = day * 12 + hour
                         Button {

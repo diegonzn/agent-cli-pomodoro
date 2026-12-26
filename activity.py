@@ -190,8 +190,39 @@ def collect(home, directory, history, now=None):
             except OSError:
                 warnings.append(f"Some {agent} history could not be read.")
     atomic_write(cache_path, json.dumps(new_cache, separators=(",", ":")))
-    return {"today": now.date().isoformat(), "prompts": list(prompts.values()),
-            "intervals": intervals, "focus": history, "warnings": sorted(set(warnings))}
+    prompt_times = [event["time"] for event in prompts.values()]
+    today_key = now.date().isoformat()
+    focus = {day: dict(entry) if isinstance(entry, dict) else entry
+             for day, entry in history.items()}
+    break_interruptions = 0
+    for day, entry in focus.items():
+        if not isinstance(entry, dict):
+            continue
+        breaks = entry.get("breaks")
+        if not isinstance(breaks, list) or not breaks:
+            continue
+        valid_breaks = [(float(b[0]), float(b[1])) for b in breaks
+                        if isinstance(b, (list, tuple)) and len(b) == 2
+                        and isinstance(b[0], (int, float)) and isinstance(b[1], (int, float))
+                        and b[1] > b[0]]
+        if not valid_breaks:
+            continue
+        entry["break_count"] = len(valid_breaks)
+        entry["break_total_minutes"] = round(sum((end - start) / 60 for start, end in valid_breaks))
+        interrupted_count = 0
+        worked_minutes = 0
+        for start, end in valid_breaks:
+            hits = [t for t in prompt_times if start <= t <= end]
+            if hits:
+                interrupted_count += 1
+                worked_minutes += max(1, round((end - min(hits)) / 60))
+        entry["break_minutes"] = worked_minutes
+        if day == today_key:
+            break_interruptions = interrupted_count
+    return {"today": today_key, "prompts": list(prompts.values()),
+            "intervals": intervals, "focus": focus,
+            "break_interruptions": break_interruptions,
+            "warnings": sorted(set(warnings))}
 
 
 def dashboard(home, directory, history, template):

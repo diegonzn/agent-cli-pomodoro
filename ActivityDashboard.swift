@@ -100,13 +100,17 @@ struct ActivityDashboard: View {
                             stats(wide: true).frame(width: min(320, geometry.size.width * 0.29))
                         }
                         HStack(alignment: .top, spacing: 18) {
-                            hourCard.frame(maxWidth: .infinity)
+                            VStack(spacing: 18) {
+                                hourCard
+                                breaksCard
+                            }.frame(maxWidth: .infinity)
                             projectCard.frame(maxWidth: .infinity)
                         }
                     } else if tab == "Overview" {
                         focusCard(wide: false)
                         stats(wide: false)
                         peakCard
+                        breaksCard
                     } else if tab == "Hours" {
                         hourCard
                     } else {
@@ -283,6 +287,63 @@ struct ActivityDashboard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.secondary.opacity(0.14)))
+    }
+
+    private var breaksCard: some View {
+        let rows = Array(statistics.daily.suffix(days))
+        let totalBreakCount = rows.reduce(0) { $0 + $1.breakCount }
+        let totalBreakDuration = rows.reduce(0) { $0 + $1.breakTotalMinutes }
+        let totalBreakMinutes = rows.reduce(0) { $0 + $1.breakMinutes }
+        let avgBreakText = totalBreakCount > 0
+            ? "\(Int((Double(totalBreakDuration) / Double(totalBreakCount)).rounded()))m"
+            : "—"
+        let breakHits = report.breakInterruptions ?? 0
+        let showCard = totalBreakCount > 0 || totalBreakMinutes > 0 || (days == 1 && breakHits > 0)
+        return Group {
+            if showCard {
+                panel(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Breaks").font(.title2.weight(.semibold))
+                        Text("Rest duration and interruptions").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    HStack(spacing: 10) {
+                        breakMetricBox(label: "Breaks", value: "\(totalBreakCount)")
+                        breakMetricBox(label: "Avg break", value: avgBreakText)
+                        breakMetricBox(label: "Worked in break", value: "\(totalBreakMinutes)m")
+                    }
+                    Divider()
+                    let isToday = days == 1
+                    let periodLabel = days == 7 ? "last 7 days" : "last 30 days"
+                    let hasWork = isToday ? breakHits > 0 : totalBreakMinutes > 0
+                    let emoji = hasWork ? "😢" : "☕"
+                    let title = isToday
+                        ? (breakHits > 0 ? "You worked during \(breakHits) break\(breakHits == 1 ? "" : "s") today" : "You respected every break today")
+                        : (totalBreakMinutes > 0
+                           ? "\(statistics.duration(Double(totalBreakMinutes * 60))) worked during breaks (\(periodLabel))"
+                           : "Avg break · \(avgBreakText) (\(periodLabel))")
+                    let detail = hasWork
+                        ? "Pomodoro is about clearing your mind so you can focus on what really matters."
+                        : "Nice balance between focus and rest."
+                    HStack(alignment: .center, spacing: 12) {
+                        Text(emoji).font(.system(size: 32))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(title).font(.subheadline.weight(.semibold))
+                            Text(detail).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func breakMetricBox(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.system(size: 22, weight: .bold, design: .rounded)).monospacedDigit()
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private var projectCard: some View {
