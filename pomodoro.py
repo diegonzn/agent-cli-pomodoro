@@ -57,6 +57,7 @@ def reset_for_new_day(state, today):
     state.update(phase="ready", completed=0, deadline=None, paused=None,
                  cycle_mode=state["mode"], day=today)
     state.pop("break_finished", None)
+    state.pop("break_started", None)
 
 
 def advance(state, now):
@@ -524,10 +525,11 @@ def main():
         now = time.time()
         messages, completed_events = advance(state, now)
         if command == "start" and state["phase"] == "ready":
-            break_start = state.get("break_started")
-            if isinstance(break_start, (int, float)) and break_start < now:
+            break_start = state.pop("break_started", None)
+            if (isinstance(break_start, (int, float))
+                    and break_start < now
+                    and local_day(break_start) == local_day(now)):
                 record_break(local_day(break_start), break_start, now)
-                state.pop("break_started", None)
             mode = state["mode"]
             state.update(phase="focus", deadline=now + MODES[mode][0], paused=None,
                          cycle_mode=mode, day=local_day(now))
