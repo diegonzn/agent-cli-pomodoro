@@ -378,22 +378,28 @@ extension ActivityDashboard {
         let values = statistics.hours
         let maximum = values.max() ?? 0
         let peakIndex = values.firstIndex(of: maximum) ?? 0
-        let activeSelection = selectedHour.flatMap { values[$0] > 0 && $0 != peakIndex ? $0 : nil }
-        let selection = activeSelection ?? peakIndex
+        let selection = selectedHour.flatMap { values.indices.contains($0) && values[$0] > 0 ? $0 : nil }
+            ?? peakIndex
+        let showsPeak = selection == peakIndex
         return panel(spacing: 14) {
             Text("Busiest hours").font(.title2.weight(.semibold))
             Text("Interactions in 2-hour windows").font(.subheadline).foregroundStyle(.secondary)
             HStack {
-                Text(activeSelection == nil ? "Busiest window" : "Selected window")
+                Text(showsPeak ? "Busiest window" : "Selected window")
                     .font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 Spacer()
-                Button("Show peak") { selectedHour = nil }
-                    .buttonStyle(PeakLinkStyle(coral: hoursCoral))
-                    .disabled(activeSelection == nil)
+                if maximum > 0 {
+                    if showsPeak {
+                        Text("Peak selected").font(.subheadline).foregroundStyle(.secondary)
+                    } else {
+                        Button("Show peak") { selectedHour = peakIndex }
+                            .buttonStyle(.link)
+                    }
+                }
             }.frame(height: 22)
             hourInsight(title: maximum > 0
                         ? statistics.hourLabel(selection) : "No interactions yet",
-                        count: values[selection], selected: true, isPeak: maximum > 0 && activeSelection == nil)
+                        count: values[selection], selected: true, isPeak: maximum > 0 && showsPeak)
             hourlyHeatmap(values: values, maximum: maximum, selection: selection)
             HStack {
                 Text(maximum > 0 ? "\(statistics.hourLabel(selection)) · \(values[selection]) interactions"
@@ -470,17 +476,4 @@ extension ActivityDashboard {
         .accessibilityLabel(label)
     }
 
-}
-
-private struct PeakLinkStyle: ButtonStyle {
-    let coral: Color
-    @Environment(\.isEnabled) private var isEnabled
-    @State private var hovered = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(coral.opacity(hovered && isEnabled ? 1 : 0.8))
-            .onHover { hovered = $0 }
-    }
 }

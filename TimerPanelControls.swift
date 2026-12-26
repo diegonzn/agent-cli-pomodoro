@@ -40,60 +40,60 @@ struct TimerPanelControls: View {
         let state = store.snapshot
         let color = state.phase == "ready" ? Color.secondary : coral
         VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: state.phase == "focus" ? 8 : 12) {
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 5) {
-                        Circle().fill(color).frame(width: 6, height: 6)
-                        Text(state.phaseLabel).font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                    }
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 5) {
+                    Circle().fill(color).frame(width: 6, height: 6)
+                    Text(state.phaseLabel).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                }
+                HStack(spacing: state.phase == "focus" ? 8 : 12) {
                     Text(state.clock).font(.system(size: 32, weight: .semibold, design: .monospaced))
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
-                }
-                .layoutPriority(1)
-                Spacer(minLength: 2)
-                VStack(alignment: .trailing, spacing: 3) {
-                    Text("\(state.todayCount)").font(.system(size: 23, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                    Text("Pomodoros today").font(.caption2).foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                Divider().frame(height: 32)
-                if state.phase == "focus" {
+                        .layoutPriority(1)
+                    Spacer(minLength: 2)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text("\(state.todayCount)").font(.system(size: 23, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                        Text("Pomodoros today").font(.caption2).foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    Divider().frame(height: 32)
+                    if state.phase == "focus" {
+                        Button {
+                            onCommand("finish")
+                        } label: {
+                            Label("Finish", systemImage: "stop.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color(red: 1, green: 0.62, blue: 0.50))
+                                .padding(.horizontal, 10)
+                                .frame(height: 34)
+                                .background(coral.opacity(0.10), in: Capsule())
+                                .overlay(Capsule().strokeBorder(coral.opacity(0.45)))
+                                .contentShape(Capsule())
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Finish focus session")
+                    }
                     Button {
-                        onCommand("finish")
+                        onCommand(state.action)
                     } label: {
-                        Label("Finish", systemImage: "stop.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color(red: 1, green: 0.62, blue: 0.50))
-                            .padding(.horizontal, 10)
-                            .frame(height: 34)
-                            .background(coral.opacity(0.10), in: Capsule())
-                            .overlay(Capsule().strokeBorder(coral.opacity(0.45)))
-                            .contentShape(Capsule())
-                            .fixedSize(horizontal: true, vertical: false)
+                        HStack(spacing: 5) {
+                            Image(systemName: state.actionIcon).font(.system(size: 11, weight: .semibold))
+                            Text(state.actionLabel).font(.subheadline.weight(.semibold))
+                        }
+                        .foregroundStyle(Color(nsColor: .windowBackgroundColor))
+                        .padding(.horizontal, 12)
+                        .frame(height: 34)
+                        .background(Color(nsColor: .labelColor), in: Capsule())
+                        .contentShape(Rectangle())
+                        .fixedSize(horizontal: true, vertical: false)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Finish focus session")
+                    .accessibilityLabel(state.actionLabel + " Pomodoro")
                 }
-                Button {
-                    onCommand(state.action)
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: state.actionIcon).font(.system(size: 11, weight: .semibold))
-                        Text(state.actionLabel).font(.subheadline.weight(.semibold))
-                    }
-                    .foregroundStyle(Color(nsColor: .windowBackgroundColor))
-                    .padding(.horizontal, 12)
-                    .frame(height: 34)
-                    .background(Color(nsColor: .labelColor), in: Capsule())
-                    .contentShape(Rectangle())
-                    .fixedSize(horizontal: true, vertical: false)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(state.actionLabel + " Pomodoro")
             }
             if state.phase == "ready" || state.alarmActive {
                 HStack(spacing: 8) {

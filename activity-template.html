@@ -153,7 +153,8 @@ main{padding:8px 22px 36px}.heading{display:flex;align-items:center;justify-cont
     const daily = dates.map((date,d) => {
       const focus = data.focus[dateKey(date)] || {};
       const start = rangeStart(d), end = rangeEnd(d);
-      return {d, focus:(Number(focus.minutes)||0)+(Number(focus.partial_seconds)||0)/60, breakMinutes:Number(focus.break_minutes)||0, breakCount:Number(focus.break_count)||0, breakTotalMinutes:Number(focus.break_total_minutes)||0, count:Number(focus.count)||0,
+      const completedMinutes = Number(focus.minutes) || 0;
+      return {d, completedMinutes, focus:completedMinutes+(Number(focus.partial_seconds)||0)/60, breakMinutes:Number(focus.break_minutes)||0, breakCount:Number(focus.break_count)||0, breakTotalMinutes:Number(focus.break_total_minutes)||0, count:Number(focus.count)||0,
         prompts:prompts.filter(row => row.time >= start && row.time < end).length,
         seconds:runtime(intervals.filter(row => row.end > start && row.start < end)
           .map(row => ({...row,start:Math.max(row.start,start),end:Math.min(row.end,end)}))).seconds};
@@ -229,8 +230,8 @@ main{padding:8px 22px 36px}.heading{display:flex;align-items:center;justify-cont
     }
     $('mode-breakdown').hidden = days !== 1;
     if (days === 1) {
-      const {count,focus} = shown[0];
-      const extended = (focus - 25*count)/25;
+      const {count, completedMinutes} = shown[0];
+      const extended = (completedMinutes - 25*count)/25;
       if (Number.isInteger(extended) && extended >= 0 && extended <= count) {
         const classic = count-extended;
         $('mode-breakdown').innerHTML = '<div><span>25 min<br><small>sessions</small></span><b>'+classic+'</b></div><div><span>50 min<br><small>sessions</small></span><b>'+extended+'</b></div>';
